@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CopyType Bastion — Settings</title>
+  <style>
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 660px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.5;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    h1 { font-size: 22px; margin: 0; }
+    .beta-pill {
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    p.sub { color: #94a3b8; font-size: 14px; margin-bottom: 24px; }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 16px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    label { font-weight: 600; font-size: 14px; display: block; }
+    .desc { font-size: 12px; color: #94a3b8; }
+    select, input[type="range"], input[type="number"] {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    button {
+      background: #0ea5e9;
+      color: #fff;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    #status { color: #34d399; font-size: 13px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="header-row">
+    <h1>CopyType Bastion Settings</h1>
+    <span class="beta-pill">v0.1.0-beta.2</span>
+  </div>
+  <p class="sub">Configure keystroke pacing, keyboard layout mapping, and floating panel / Quick-Fire behavior.</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="typingDelayMs">Typing Speed (Delay per Character)</label>
+        <div class="desc">0ms = turbo (instant), 10–25ms = balanced, 50ms+ = safe for high latency.</div>
+      </div>
+      <div>
+        <input type="range" id="typingDelayMs" min="0" max="100" step="1" />
+        <span id="delayLabel" style="font-weight:600; margin-left:8px;">25 ms</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="keyboardLayout">Default Keyboard Layout</label>
+        <div class="desc">Matches your local keyboard so special symbols and dead keys type accurately.</div>
+      </div>
+      <div>
+        <select id="keyboardLayout">
+          <option value="us-intl">US International (Default)</option>
+          <option value="us">US QWERTY</option>
+          <option value="nl">Dutch (NL)</option>
+          <option value="uk">United Kingdom (UK)</option>
+          <option value="de">German (QWERTZ)</option>
+          <option value="fr">French (AZERTY)</option>
+          <option value="es">Spanish</option>
+          <option value="nordic">Nordic (SE/NO/DK/FI)</option>
+        </select>
+        <button id="btnAutoDetect" class="secondary" style="margin-left:6px; padding:6px 10px;">Auto-Detect</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="newlineMode">Default Multi-Line / Shell Mode</label>
+        <div class="desc">Choose how line breaks are transmitted to remote terminals or editors.</div>
+      </div>
+      <select id="newlineMode">
+        <option value="linux-lf">Linux SSH (LF / Enter)</option>
+        <option value="linux-bracketed">Linux SSH (Bracketed Block)</option>
+        <option value="windows-crlf">Windows CMD / PowerShell (CRLF)</option>
+        <option value="soft-shift-enter">Soft Newline (Shift+Enter)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="autoShowPanel">Auto-open preview panel on Bastion pages</label>
+        <div class="desc">Automatically shows the floating preview box when opening a Bastion session (when Quick-Fire is off).</div>
+      </div>
+      <input type="checkbox" id="autoShowPanel" style="width:18px; height:18px;" />
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="quickFire">Quick-Fire Mode (One-Click Toolbar Icon)</label>
+        <div class="desc">Clicking the toolbar icon immediately grabs your clipboard and types it without showing the preview panel.</div>
+      </div>
+      <input type="checkbox" id="quickFire" style="width:18px; height:18px;" />
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="quickFireCountdownSec">Quick-Fire Countdown (Seconds)</label>
+        <div class="desc">Brief pause before typing begins so you can click inside the Bastion window.</div>
+      </div>
+      <input type="number" id="quickFireCountdownSec" min="0" max="10" style="width:70px;" />
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnOpenHelp" class="secondary">Open Help Guide</button>
+    <div>
+      <span id="status" style="margin-right:12px;"></span>
+      <button id="btnSave">Save Settings</button>
+    </div>
+  </div>
+
+  <script src="keymap.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

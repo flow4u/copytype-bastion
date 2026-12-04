@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CopyType Bastion — Help Guide</title>
+  <style>
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.6;
+    }
+    h1 { font-size: 24px; margin-bottom: 8px; }
+    h2 { font-size: 17px; color: #38bdf8; margin-top: 24px; margin-bottom: 8px; }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 16px;
+    }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    code {
+      background: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, monospace;
+      color: #34d399;
+    }
+  </style>
+</head>
+<body>
+  <h1>CopyType Bastion (v0.1.0-beta.2) — User Guide</h1>
+  <p>Transfer scripts, commands, and configuration snippets from your local clipboard into isolated Azure Bastion VMs.</p>
+
+  <div class="card">
+    <h2>1. How to Use</h2>
+    <ul>
+      <li><strong>Automatic Floating Panel:</strong> Whenever you open an Azure Bastion session (<code>*.bastion.azure.com</code>), the floating CopyType Bastion panel automatically appears in the corner and loads your clipboard.</li>
+      <li><strong>Move, Minimize, or Toggle:</strong> Drag the panel by its header bar so it never blocks your work, click <code>–</code> to shrink it to a compact corner pill, or click the browser toolbar icon anytime to show/hide it (and refresh the clipboard).</li>
+      <li><strong>Click inside the VM &amp; Copy-Type:</strong> Place your cursor inside your remote terminal, Notepad, or app, then click <strong>Copy-Type to VM</strong>. A live progress bar and emergency <strong>Stop</strong> button appear while typing.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>2. Multi-Line &amp; Shell Modes</h2>
+    <ul>
+      <li><strong>Linux SSH (LF / Enter):</strong> Best for running multi-line shell commands sequentially in bash/zsh.</li>
+      <li><strong>Linux SSH (Bracketed Block):</strong> Wraps multi-line scripts in bracketed-paste markers so remote shells or editors (like <code>vim</code> or <code>nano</code>) accept the whole block without executing line-by-line prematurely.</li>
+      <li><strong>Windows CMD / PS:</strong> Sends standard Windows carriage returns for Command Prompt, PowerShell, Notepad, and GUI apps.</li>
+      <li><strong>Soft (Shift+Enter):</strong> Inserts line breaks inside chat/REPL prompts or IDEs (like RStudio) without submitting the command.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. Settings &amp; Quick-Fire Mode</h2>
+    <ul>
+      <li><strong>Open Settings:</strong> Right-click the extension icon in your browser toolbar (or click the <code>⚙</code> gear icon on the floating panel) to open Settings in a full tab.</li>
+      <li><strong>Typing Speed:</strong> Ranges from <code>0ms</code> (turbo/instant) up to <code>100ms</code>. Default is <code>25ms</code>; increase to <code>40–60ms</code> if a high-latency VM drops characters.</li>
+      <li><strong>Auto-open preview panel:</strong> Uncheck this if you prefer the floating panel to stay hidden until you click the toolbar icon.</li>
+      <li><strong>Quick-Fire Mode:</strong> When enabled, clicking the toolbar icon skips the preview panel completely, grabs your clipboard, and starts typing after a brief countdown.</li>
+    </ul>
+  </div>
+</body>
+</html>

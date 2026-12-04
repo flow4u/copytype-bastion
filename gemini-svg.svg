@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+  </defs>
+
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bgGrad)" stroke="#38bdf8" stroke-width="3" />
+  <rect x="28" y="30" width="54" height="68" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="4" />
+  <rect x="43" y="22" width="24" height="12" rx="4" fill="#38bdf8" />
+
+  <line x1="39" y1="48" x2="67" y2="48" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" />
+  <line x1="39" y1="60" x2="61" y2="60" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
+  <line x1="39" y1="72" x2="53" y2="72" stroke="#94a3b8" stroke-width="4" stroke-linecap="round" />
+
+  <rect x="62" y="66" width="46" height="40" rx="9" fill="#0f172a" stroke="url(#accentGrad)" stroke-width="4" />
+  <polyline points="73,80 81,86 73,92" fill="none" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <line x1="86" y1="92" x2="97" y2="92" stroke="#34d399" stroke-width="4" stroke-linecap="round" />
+</svg>
