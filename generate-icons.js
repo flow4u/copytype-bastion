@@ -1,4 +1,4 @@
-// Run once with Node.js (no dependencies): node generate-icons.js
+// Run: node generate-icons.js
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
@@ -24,70 +24,81 @@ function pngChunk(type, data) {
   return Buffer.concat([len, name, data, crc]);
 }
 
+// Distance from point (px, py) to line segment (ax, ay)-(bx, by)
+function distToSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  let t = lenSq === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  return Math.hypot(px - cx, py - cy);
+}
+
+// Signed distance to rounded box centered at (64, 64) with half-size (56, 56) and radius 28
+function sdRoundBox(x, y, hx = 56, hy = 56, r = 28) {
+  const qx = Math.abs(x - 64) - hx + r;
+  const qy = Math.abs(y - 64) - hy + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+function sampleColor(x, y) {
+  const boxDist = sdRoundBox(x, y, 56, 56, 28);
+  if (boxDist > 0) return [0, 0, 0, 0];
+
+  // Clean Azure Sky-to-Ocean gradient
+  const t = Math.max(0, Math.min(1, (x + y - 16) / 224));
+  let r = Math.round(14 * (1 - t) + 3 * t);
+  let g = Math.round(165 * (1 - t) + 105 * t);
+  let b = Math.round(233 * (1 - t) + 161 * t);
+
+  // Bold white '>' chevron (stroke radius = 7.5 -> 15px thick)
+  const dTop = distToSegment(x, y, 34, 43, 58, 64);
+  const dBot = distToSegment(x, y, 58, 64, 34, 85);
+  if (Math.min(dTop, dBot) <= 7.5) {
+    return [255, 255, 255, 255];
+  }
+
+  // Bold emerald '_' cursor bar (stroke radius = 7.5 -> 15px thick)
+  const dCursor = distToSegment(x, y, 68, 85, 95, 85);
+  if (dCursor <= 7.5) {
+    return [52, 211, 153, 255];
+  }
+
+  return [r, g, b, 255];
+}
+
 function renderIcon(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const s = size / 128;
-
-  const inRect = (x, y, rx, ry, rw, rh, rad = 0) => {
-    if (x < rx || x > rx + rw || y < ry || y > ry + rh) return false;
-    if (!rad) return true;
-    const cx = Math.max(rx + rad, Math.min(x, rx + rw - rad));
-    const cy = Math.max(ry + rad, Math.min(y, ry + rh - rad));
-    return (x - cx) ** 2 + (y - cy) ** 2 <= rad ** 2;
-  };
+  const ss = 4; // 4x4 supersampling for crisp anti-aliased edges at 16x16 & 32x32
 
   for (let py = 0; py < size; py++) {
     const rowStart = py * (size * 4 + 1);
     raw[rowStart] = 0;
     for (let px = 0; px < size; px++) {
-      const x = (px + 0.5) / s;
-      const y = (py + 0.5) / s;
-      let r = 0, g = 0, b = 0, a = 0;
-
-      if (inRect(x, y, 4, 4, 120, 120, 26)) {
-        const t = (x + y) / 256;
-        r = Math.round(2 * (1 - t) + 15 * t);
-        g = Math.round(132 * (1 - t) + 23 * t);
-        b = Math.round(199 * (1 - t) + 42 * t);
-        a = 255;
-        if (!inRect(x, y, 8, 8, 112, 112, 22)) {
-          r = 56; g = 189; b = 248;
+      let rSum = 0, gSum = 0, bSum = 0, aSum = 0;
+      for (let sy = 0; sy < ss; sy++) {
+        for (let sx = 0; sx < ss; sx++) {
+          const u = ((px + (sx + 0.5) / ss) / size) * 128;
+          const v = ((py + (sy + 0.5) / ss) / size) * 128;
+          const [r, g, b, a] = sampleColor(u, v);
+          rSum += r * a;
+          gSum += g * a;
+          bSum += b * a;
+          aSum += a;
         }
       }
-
-      if (inRect(x, y, 28, 30, 54, 68, 8)) {
-        r = 30; g = 41; b = 59; a = 255;
-        if (!inRect(x, y, 32, 34, 46, 60, 5)) {
-          r = 148; g = 163; b = 184;
-        }
-      }
-
-      if (inRect(x, y, 43, 21, 24, 13, 4)) {
-        r = 56; g = 189; b = 248; a = 255;
-      }
-
-      if (inRect(x, y, 39, 46, 28, 5, 2) || inRect(x, y, 39, 58, 22, 5, 2) || inRect(x, y, 39, 70, 15, 5, 2)) {
-        r = 226; g = 232; b = 240; a = 255;
-      }
-
-      if (inRect(x, y, 60, 64, 50, 44, 10)) {
-        r = 15; g = 23; b = 42; a = 255;
-        if (!inRect(x, y, 64, 68, 42, 36, 7)) {
-          r = 52; g = 211; b = 153;
-        }
-      }
-
-      const d1 = Math.abs((y - 78) - (x - 71) * 0.8);
-      const d2 = Math.abs((94 - y) - (x - 71) * 0.8);
-      if (x >= 71 && x <= 81 && y >= 78 && y <= 94 && (d1 < 2.6 || d2 < 2.6)) {
-        r = 56; g = 189; b = 248; a = 255;
-      }
-      if (inRect(x, y, 85, 90, 14, 5, 2)) {
-        r = 52; g = 211; b = 153; a = 255;
-      }
-
+      const samples = ss * ss;
       const idx = rowStart + 1 + px * 4;
-      raw[idx] = r; raw[idx + 1] = g; raw[idx + 2] = b; raw[idx + 3] = a;
+      if (aSum === 0) {
+        raw[idx] = 0; raw[idx + 1] = 0; raw[idx + 2] = 0; raw[idx + 3] = 0;
+      } else {
+        raw[idx] = Math.round(rSum / aSum);
+        raw[idx + 1] = Math.round(gSum / aSum);
+        raw[idx + 2] = Math.round(bSum / aSum);
+        raw[idx + 3] = Math.round(aSum / samples);
+      }
     }
   }
 
@@ -105,7 +116,7 @@ function renderIcon(size) {
   ]);
 }
 
-for (const size of [16, 48, 128]) {
+for (const size of [16, 32, 48, 128]) {
   fs.writeFileSync(path.join(outDir, `icon-${size}.png`), renderIcon(size));
 }
-console.log("Generated icons/icon-16.png, icon-48.png, and icon-128.png");
+console.log("Generated crisp icons: icon-16.png, icon-32.png, icon-48.png, icon-128.png");
