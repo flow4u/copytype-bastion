@@ -1,14 +1,28 @@
 (() => {
   const api = typeof browser !== "undefined" ? browser : chrome;
 
-  function isBastionFrame() {
-    if (window.location.hostname.includes("bastion.azure.com")) return true;
-    const canvas = document.querySelector("canvas");
-    const guac = document.querySelector("[class*='guac'], [id*='guac'], [class*='bastion']");
-    return Boolean(canvas && guac);
+  const MAX_CHARS = 20000;
+
+  function shouldActivateInThisFrame() {
+    const host = window.location.hostname;
+    const onBastionHost = host === "bastion.azure.com" || host.endsWith(".bastion.azure.com");
+    if (!onBastionHost) return false;
+    if (window === window.top) return true;
+
+    try {
+      const parentHost = window.parent.location.hostname;
+      if (parentHost === "bastion.azure.com" || parentHost.endsWith(".bastion.azure.com")) {
+        // Avoid duplicate instances in nested same-origin auth/helper iframes
+        return false;
+      }
+    } catch {
+      // Cross-origin parent (e.g., Bastion session iframe embedded in Azure Portal)
+      return true;
+    }
+    return true;
   }
 
-  if (!isBastionFrame()) return;
+  if (!shouldActivateInThisFrame()) return;
   if (window.__COPYTYPE_BASTION_READY__) return;
   window.__COPYTYPE_BASTION_READY__ = true;
 
@@ -22,43 +36,75 @@
   };
 
   let settings = { ...DEFAULT_SETTINGS };
-  let abortFlag = false;
+  let activeAbortController = null;
   let isTyping = false;
+  let isCountingDown = false;
   let panelVisible = false;
   let panelMinimized = false;
+  let hudVisible = false;
+  let hudDismissTimer = null;
   let lastFocusedTarget = null;
 
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function isBusy() {
+    return isTyping || isCountingDown;
+  }
 
   function isContextValid() {
     try {
-      return Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
+      return Boolean(api && api.runtime && api.runtime.id);
     } catch {
       return false;
     }
   }
 
-  function safeSendMessage(payload) {
+  async function safeSendMessage(payload) {
     if (!isContextValid()) return;
     try {
-      const res = api.runtime.sendMessage(payload);
-      if (res && typeof res.catch === "function") res.catch(() => {});
+      await api.runtime.sendMessage(payload);
+    } catch {
+      // Context invalidated or background sleeping
+    }
+  }
+
+  async function safeStorageSet(obj) {
+    if (!isContextValid()) return;
+    try {
+      await api.storage.sync.set(obj);
     } catch {
       // Context invalidated
     }
   }
 
-  function safeStorageSet(obj) {
-    if (!isContextValid()) return;
-    try {
-      const res = api.storage.sync.set(obj);
-      if (res && typeof res.catch === "function") res.catch(() => {});
-    } catch {
-      // Context invalidated
+  function abortableSleep(ms, signal) {
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        resolve(true);
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  async function yieldToMainThread(signal) {
+    if (signal?.aborted) return;
+    if ("scheduler" in window && typeof window.scheduler?.yield === "function") {
+      try {
+        await window.scheduler.yield();
+      } catch {
+        // Fallback below
+      }
+    }
+    if (!signal?.aborted) {
+      await abortableSleep(0, signal);
     }
   }
 
-  // Track last focused Bastion canvas/input so clicking the panel doesn't lose VM cursor focus
+  // Track last focused Bastion canvas/input so clicking our Shadow UI doesn't lose VM cursor focus
   document.addEventListener(
     "focusin",
     (e) => {
@@ -69,15 +115,48 @@
     true
   );
 
+  function findSessionInput(doc) {
+    return (
+      doc.querySelector("textarea[class*='clipboard'], textarea[aria-hidden='true'], textarea.inputarea") ||
+      doc.querySelector("canvas")
+    );
+  }
+
   function getTargetElement() {
     if (lastFocusedTarget && document.contains(lastFocusedTarget)) {
+      if (lastFocusedTarget.tagName === "IFRAME") {
+        try {
+          const subDoc = lastFocusedTarget.contentDocument;
+          if (subDoc) {
+            return (
+              (subDoc.activeElement && subDoc.activeElement !== subDoc.body ? subDoc.activeElement : null) ||
+              findSessionInput(subDoc) ||
+              subDoc.body
+            );
+          }
+        } catch {
+          // Cross-origin iframe
+        }
+      }
       return lastFocusedTarget;
     }
-    return (
-      document.querySelector("textarea[class*='clipboard'], textarea[aria-hidden='true']") ||
-      document.querySelector("canvas") ||
-      document.body
-    );
+
+    const direct = findSessionInput(document);
+    if (direct) return direct;
+
+    for (const frame of document.querySelectorAll("iframe")) {
+      try {
+        const subDoc = frame.contentDocument;
+        if (subDoc) {
+          const subTarget = findSessionInput(subDoc);
+          if (subTarget) return subTarget;
+        }
+      } catch {
+        // Ignore cross-origin iframes
+      }
+    }
+
+    return document.body;
   }
 
   function dispatchKey(target, type, keySpec) {
@@ -100,35 +179,49 @@
     target.dispatchEvent(evt);
   }
 
-  async function typeSingleKey(target, keySpec, delayMs) {
-    if (keySpec.shift) dispatchKey(target, "keydown", { key: "Shift", code: "ShiftLeft", keyCode: 16, shift: true });
-    if (keySpec.altGr) dispatchKey(target, "keydown", { key: "AltGraph", code: "AltRight", keyCode: 225, altGr: true });
+  async function typeSingleKey(target, keySpec, delayMs, signal) {
+    if (signal?.aborted) return;
+    let shiftDown = false;
+    let altGrDown = false;
 
-    dispatchKey(target, "keydown", keySpec);
-    if (keySpec.key.length === 1 || keySpec.key === "Enter" || keySpec.key === "Tab") {
-      dispatchKey(target, "keypress", keySpec);
+    try {
+      if (keySpec.shift) {
+        dispatchKey(target, "keydown", { key: "Shift", code: "ShiftLeft", keyCode: 16, shift: true });
+        shiftDown = true;
+      }
+      if (keySpec.altGr) {
+        dispatchKey(target, "keydown", { key: "AltGraph", code: "AltRight", keyCode: 225, altGr: true });
+        altGrDown = true;
+      }
+
+      dispatchKey(target, "keydown", keySpec);
+      if (keySpec.key.length === 1 || keySpec.key === "Enter" || keySpec.key === "Tab") {
+        dispatchKey(target, "keypress", keySpec);
+      }
+
+      if ((target.tagName === "TEXTAREA" || target.tagName === "INPUT") && keySpec.key.length === 1) {
+        target.value += keySpec.key;
+        target.dispatchEvent(new InputEvent("input", { data: keySpec.key, inputType: "insertText", bubbles: true }));
+      }
+
+      if (delayMs > 3 && !signal?.aborted) {
+        await abortableSleep(Math.floor(delayMs / 3), signal);
+      }
+
+      dispatchKey(target, "keyup", keySpec);
+    } finally {
+      // Guarantee modifiers are never left stuck down if Stop interrupts mid-character
+      if (altGrDown) dispatchKey(target, "keyup", { key: "AltGraph", code: "AltRight", keyCode: 225 });
+      if (shiftDown) dispatchKey(target, "keyup", { key: "Shift", code: "ShiftLeft", keyCode: 16 });
     }
-
-    if ((target.tagName === "TEXTAREA" || target.tagName === "INPUT") && keySpec.key.length === 1) {
-      target.value += keySpec.key;
-      target.dispatchEvent(new InputEvent("input", { data: keySpec.key, inputType: "insertText", bubbles: true }));
-    }
-
-    if (delayMs > 3) {
-      await sleep(Math.floor(delayMs / 3));
-    }
-
-    dispatchKey(target, "keyup", keySpec);
-
-    if (keySpec.altGr) dispatchKey(target, "keyup", { key: "AltGraph", code: "AltRight", keyCode: 225 });
-    if (keySpec.shift) dispatchKey(target, "keyup", { key: "Shift", code: "ShiftLeft", keyCode: 16 });
   }
 
-  async function sendEnter(target, mode, delayMs) {
+  async function sendEnter(target, mode, delayMs, signal) {
+    if (signal?.aborted) return;
     if (mode === "soft-shift-enter") {
-      await typeSingleKey(target, { key: "Enter", code: "Enter", keyCode: 13, shift: true }, delayMs);
+      await typeSingleKey(target, { key: "Enter", code: "Enter", keyCode: 13, shift: true }, delayMs, signal);
     } else {
-      await typeSingleKey(target, { key: "Enter", code: "Enter", keyCode: 13 }, delayMs);
+      await typeSingleKey(target, { key: "Enter", code: "Enter", keyCode: 13 }, delayMs, signal);
     }
   }
 
@@ -155,7 +248,7 @@
       * { box-sizing: border-box; margin: 0; padding: 0; }
 
       .panel {
-        width: 360px;
+        width: 368px;
         background: rgba(15, 23, 42, 0.96);
         backdrop-filter: blur(10px);
         border: 1px solid #334155;
@@ -189,6 +282,11 @@
         border-radius: 50%;
         background: #10b981;
         box-shadow: 0 0 8px #10b981;
+        flex-shrink: 0;
+      }
+      .dot.dot-stop {
+        background: #ef4444;
+        box-shadow: 0 0 8px #ef4444;
       }
       .beta {
         font-size: 10px;
@@ -250,6 +348,18 @@
         margin-bottom: 8px;
       }
 
+      .warn-banner {
+        display: none;
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.45);
+        color: #fde68a;
+        border-radius: 6px;
+        padding: 7px 9px;
+        font-size: 11px;
+        line-height: 1.4;
+        margin-bottom: 8px;
+      }
+
       .progress-wrap {
         display: none;
         margin-bottom: 10px;
@@ -266,7 +376,7 @@
         height: 100%;
         width: 0%;
         background: linear-gradient(90deg, #0ea5e9, #34d399);
-        transition: width 0.1s linear;
+        transition: width 0.08s linear;
       }
       .progress-text {
         display: flex;
@@ -282,6 +392,7 @@
         color: #94a3b8;
         margin-bottom: 10px;
       }
+      .meta-limit { color: #fbbf24; font-weight: 600; }
 
       .actions { display: flex; gap: 8px; }
       button.btn {
@@ -292,6 +403,7 @@
         font-weight: 600;
         font-size: 12px;
         cursor: pointer;
+        user-select: none;
       }
       .btn-grab {
         background: #1e293b;
@@ -324,8 +436,45 @@
         font-size: 12px;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
         cursor: pointer;
+        user-select: none;
       }
       .pill:hover { background: #1e293b; }
+      .pill.pill-busy {
+        background: #7f1d1d;
+        border-color: #ef4444;
+        color: #ffffff;
+      }
+      .pill.pill-busy:hover { background: #991b1b; }
+
+      .quick-hud {
+        display: none;
+        position: fixed;
+        top: 16px;
+        right: 16px;
+        z-index: 2147483647;
+        align-items: center;
+        gap: 10px;
+        background: rgba(15, 23, 42, 0.96);
+        color: #f8fafc;
+        padding: 9px 12px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+        border: 1px solid #38bdf8;
+        user-select: none;
+      }
+      .hud-stop-btn {
+        background: #ef4444;
+        color: #ffffff;
+        border: none;
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .hud-stop-btn:hover { background: #dc2626; }
     </style>
 
     <div class="panel" id="panelBox">
@@ -336,7 +485,7 @@
           <span class="beta">beta.2</span>
         </div>
         <div class="win-controls">
-          <button class="win-btn" id="btnHelp" title="Help Guide">?</button>
+          <button class="win-btn" id="btnHelp" title="Help &amp; Security Assessment">?</button>
           <button class="win-btn" id="btnSettings" title="Settings">⚙</button>
           <button class="win-btn" id="btnMinimize" title="Minimize to corner pill">–</button>
           <button class="win-btn" id="btnClose" title="Hide (Click toolbar icon to reopen)">×</button>
@@ -369,8 +518,10 @@
           </div>
         </div>
 
-        <label for="previewText">Clipboard Preview (Editable)</label>
-        <textarea id="previewText" placeholder="Click 'Grab Clipboard' or type here..."></textarea>
+        <label for="previewText">Clipboard Preview (Editable · Max 20,000 chars)</label>
+        <textarea id="previewText" maxlength="20000" placeholder="Click 'Grab Clipboard' or type here..."></textarea>
+
+        <div class="warn-banner" id="warnBanner" role="alert"></div>
 
         <div class="progress-wrap" id="progressWrap">
           <div class="progress-bar-bg">
@@ -383,28 +534,39 @@
         </div>
 
         <div class="meta">
-          <span id="charCount">0 chars · 0 lines</span>
+          <span id="charCount">0 / 20,000 chars · 0 lines</span>
           <span id="speedBadge">Speed: 25ms</span>
         </div>
 
         <div class="actions">
           <button class="btn btn-grab" id="btnGrab">Grab Clipboard</button>
           <button class="btn btn-type" id="btnType">Copy-Type to VM</button>
-          <button class="btn btn-stop" id="btnStop">Stop</button>
+          <button class="btn btn-stop" id="btnStop" title="Stop immediately (or press Esc)">Stop (Esc)</button>
         </div>
       </div>
     </div>
 
     <div class="pill" id="miniPill" title="Restore CopyType Bastion">
-      <span class="dot"></span>
-      <span>CopyType Bastion</span>
+      <span class="dot" id="pillDot"></span>
+      <span id="pillLabel">CopyType Bastion</span>
+    </div>
+
+    <div class="quick-hud" id="quickHud" role="status" aria-live="polite">
+      <span id="hudText">CopyType Bastion</span>
+      <button class="hud-stop-btn" id="btnHudStop" title="Stop immediately (or press Esc)">Stop (Esc)</button>
     </div>
   `;
 
   const panelBox = shadow.getElementById("panelBox");
   const miniPill = shadow.getElementById("miniPill");
+  const pillDot = shadow.getElementById("pillDot");
+  const pillLabel = shadow.getElementById("pillLabel");
+  const quickHud = shadow.getElementById("quickHud");
+  const hudText = shadow.getElementById("hudText");
+  const btnHudStop = shadow.getElementById("btnHudStop");
   const dragHandle = shadow.getElementById("dragHandle");
   const previewText = shadow.getElementById("previewText");
+  const warnBanner = shadow.getElementById("warnBanner");
   const newlineMode = shadow.getElementById("newlineMode");
   const keyboardLayout = shadow.getElementById("keyboardLayout");
   const charCount = shadow.getElementById("charCount");
@@ -416,6 +578,75 @@
   const btnGrab = shadow.getElementById("btnGrab");
   const btnType = shadow.getElementById("btnType");
   const btnStop = shadow.getElementById("btnStop");
+
+  function syncHostVisibility() {
+    const anyVisible = panelVisible || hudVisible;
+    host.style.display = anyVisible ? "block" : "none";
+    if (!panelVisible) {
+      panelBox.style.display = "none";
+      miniPill.style.display = "none";
+    } else if (panelMinimized) {
+      panelBox.style.display = "none";
+      miniPill.style.display = "flex";
+    } else {
+      panelBox.style.display = "block";
+      miniPill.style.display = "none";
+    }
+    quickHud.style.display = hudVisible ? "flex" : "none";
+  }
+
+  function syncPillState() {
+    if (isBusy()) {
+      miniPill.classList.add("pill-busy");
+      pillDot.classList.add("dot-stop");
+      pillLabel.textContent = "Stop Typing (Esc)";
+      miniPill.title = "Click to STOP typing immediately";
+    } else {
+      miniPill.classList.remove("pill-busy");
+      pillDot.classList.remove("dot-stop");
+      pillLabel.textContent = "CopyType Bastion";
+      miniPill.title = "Restore CopyType Bastion";
+    }
+  }
+
+  function showWarning(msg) {
+    if (!msg) {
+      warnBanner.style.display = "none";
+      warnBanner.textContent = "";
+      return;
+    }
+    warnBanner.textContent = msg;
+    warnBanner.style.display = "block";
+  }
+
+  function showHud(message, showStopButton = true, autoHideMs = 0) {
+    if (hudDismissTimer) {
+      clearTimeout(hudDismissTimer);
+      hudDismissTimer = null;
+    }
+    hudText.textContent = message;
+    btnHudStop.style.display = showStopButton ? "inline-block" : "none";
+    hudVisible = true;
+    syncHostVisibility();
+
+    if (autoHideMs > 0) {
+      hudDismissTimer = setTimeout(() => {
+        if (!isBusy()) {
+          hudVisible = false;
+          syncHostVisibility();
+        }
+      }, autoHideMs);
+    }
+  }
+
+  function hideHud() {
+    if (hudDismissTimer) {
+      clearTimeout(hudDismissTimer);
+      hudDismissTimer = null;
+    }
+    hudVisible = false;
+    syncHostVisibility();
+  }
 
   let isDragging = false;
   let dragOffsetX = 0;
@@ -446,18 +677,34 @@
   });
 
   function updateStats() {
+    if (previewText.value.length > MAX_CHARS) {
+      const originalLen = previewText.value.length;
+      previewText.value = previewText.value.slice(0, MAX_CHARS);
+      showWarning(
+        `Capped at ${MAX_CHARS.toLocaleString()} chars (input had ${originalLen.toLocaleString()} chars). Check the end of your text before typing, or use Inbox/Airlock for large files.`
+      );
+    }
     const val = previewText.value;
     const lines = val ? val.split(/\r?\n/).length : 0;
-    charCount.textContent = `${val.length} chars · ${lines} line${lines === 1 ? "" : "s"}`;
+    charCount.textContent = `${val.length.toLocaleString()} / ${MAX_CHARS.toLocaleString()} chars · ${lines} line${lines === 1 ? "" : "s"}`;
+    charCount.classList.toggle("meta-limit", val.length >= MAX_CHARS);
   }
 
   async function grabClipboard() {
     try {
       const text = await navigator.clipboard.readText();
-      if (typeof text === "string") {
+      if (typeof text !== "string") return;
+
+      if (text.length > MAX_CHARS) {
+        previewText.value = text.slice(0, MAX_CHARS);
+        showWarning(
+          `Clipboard truncated to ${MAX_CHARS.toLocaleString()}-char security cap (copied ${text.length.toLocaleString()} chars). Review the end of your snippet before typing, or use the Airlock/Inbox for larger files.`
+        );
+      } else {
         previewText.value = text;
-        updateStats();
+        showWarning("");
       }
+      updateStats();
     } catch {
       // Clipboard read requires recent user gesture or page focus
     }
@@ -466,131 +713,251 @@
   function showPanel(shouldGrab = true) {
     panelVisible = true;
     panelMinimized = false;
-    host.style.display = "block";
-    panelBox.style.display = "block";
-    miniPill.style.display = "none";
+    syncPillState();
+    syncHostVisibility();
     if (shouldGrab) grabClipboard();
   }
 
   function hidePanel() {
     panelVisible = false;
-    host.style.display = "none";
+    syncHostVisibility();
   }
 
   function minimizePanel() {
     panelMinimized = true;
-    panelBox.style.display = "none";
-    miniPill.style.display = "flex";
+    syncPillState();
+    syncHostVisibility();
   }
 
   function updateProgress(current, total) {
     const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
     progressFill.style.width = `${pct}%`;
-    progressLabel.textContent = `Typing ${current} / ${total} chars`;
+    progressLabel.textContent = `Typing ${current.toLocaleString()} / ${total.toLocaleString()} chars`;
     progressPct.textContent = `${pct}%`;
+
+    if (hudVisible && isTyping) {
+      hudText.textContent = `Quick-Fire: ${current.toLocaleString()} / ${total.toLocaleString()} (${pct}%)`;
+    }
   }
 
-  async function startTyping(rawText, activeOptions) {
-    if (isTyping || !rawText) return;
+  function stopTyping(reason = "Stopped", broadcast = true) {
+    const wasBusy = isBusy();
+    if (activeAbortController) {
+      activeAbortController.abort();
+      activeAbortController = null;
+    }
+    isCountingDown = false;
+    isTyping = false;
+
+    btnStop.style.display = "none";
+    btnType.style.display = "block";
+    syncPillState();
+
+    if (wasBusy) {
+      progressLabel.textContent = reason;
+      if (hudVisible) {
+        showHud(reason, false, 1600);
+      }
+      setTimeout(() => {
+        if (!isBusy()) progressWrap.style.display = "none";
+      }, 1800);
+      safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: false });
+      if (broadcast) {
+        safeSendMessage({ action: "BROADCAST_STOP" });
+      }
+    }
+  }
+
+  // Physical Escape key acts as an instant emergency kill switch (ignores synthetic !isTrusted keys)
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (isBusy() && e.isTrusted && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        stopTyping("Stopped (Esc)");
+      }
+    },
+    true
+  );
+
+  async function runCountdown(seconds, totalChars, signal) {
+    const wholeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (wholeSeconds <= 0) return !signal.aborted;
+
+    for (let remaining = wholeSeconds; remaining > 0; remaining--) {
+      if (signal.aborted) return false;
+      showHud(`Starting in ${remaining}s (${totalChars.toLocaleString()} chars)...`, true);
+      const completed = await abortableSleep(1000, signal);
+      if (!completed || signal.aborted) return false;
+    }
+    return !signal.aborted;
+  }
+
+  async function startTyping(rawText, activeOptions, useQuickHud = false) {
+    if (isBusy() || !rawText) return;
+
+    // Enforce hard 20,000-character security ceiling
+    const normalized = rawText.slice(0, MAX_CHARS).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const total = normalized.length;
+    if (!total) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeAbortController = controller;
     isTyping = true;
-    abortFlag = false;
 
     const target = getTargetElement();
     if (target && typeof target.focus === "function") target.focus();
 
-    const delayMs = Number(activeOptions.typingDelayMs ?? 25);
+    const delayMs = Math.max(0, Number(activeOptions.typingDelayMs ?? 25));
     const layoutId = activeOptions.keyboardLayout || "us-intl";
     const newline = activeOptions.newlineMode || "linux-lf";
-    const normalized = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    const total = normalized.length;
 
     btnType.style.display = "none";
     btnStop.style.display = "block";
     progressWrap.style.display = "block";
+    syncPillState();
+    if (useQuickHud || !panelVisible || panelMinimized) {
+      showHud(`Typing 0 / ${total.toLocaleString()} (0%)`, true);
+    }
     updateProgress(0, total);
+    safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: true });
 
-    if (newline === "linux-bracketed" && normalized.includes("\n")) {
-      await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs);
-      for (const seqChar of "[200~") {
-        await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs);
-      }
-    }
-
-    for (let i = 0; i < total; i++) {
-      if (abortFlag) break;
-
-      const ch = normalized[i];
-      if (ch === "\n") {
-        await sendEnter(target, newline, delayMs);
-        await sleep(Math.max(5, delayMs * 2));
-      } else {
-        const spec = window.BastionKeymap.resolveKey(ch, layoutId);
-        await typeSingleKey(target, spec, delayMs);
-        if (spec.needsDeadKeySpace) {
-          await typeSingleKey(target, { key: " ", code: "Space", keyCode: 32 }, delayMs);
-        }
-        if (delayMs > 0) {
-          await sleep(delayMs);
-        } else if (i % 15 === 0) {
-          await sleep(0);
+    try {
+      if (!signal.aborted && newline === "linux-bracketed" && normalized.includes("\n")) {
+        await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs, signal);
+        for (const seqChar of "[200~") {
+          if (signal.aborted) break;
+          await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs, signal);
         }
       }
 
-      if (i % 5 === 0 || i === total - 1) {
-        updateProgress(i + 1, total);
+      let frameDeadline = performance.now() + 16;
+
+      for (let i = 0; i < total; i++) {
+        if (signal.aborted) break;
+
+        const ch = normalized[i];
+        if (ch === "\n") {
+          await sendEnter(target, newline, delayMs, signal);
+          if (!signal.aborted) {
+            await abortableSleep(Math.max(5, delayMs * 2), signal);
+          }
+          frameDeadline = performance.now() + 16;
+        } else {
+          const spec = window.BastionKeymap.resolveKey(ch, layoutId);
+          await typeSingleKey(target, spec, delayMs, signal);
+          if (!signal.aborted && spec.needsDeadKeySpace) {
+            await typeSingleKey(target, { key: " ", code: "Space", keyCode: 32 }, delayMs, signal);
+          }
+
+          if (signal.aborted) break;
+
+          if (delayMs > 0) {
+            await abortableSleep(delayMs, signal);
+            frameDeadline = performance.now() + 16;
+          } else if (performance.now() >= frameDeadline || i % 10 === 0) {
+            // Yield regularly in 0ms turbo mode so Stop clicks, Esc, and IPC messages execute immediately
+            await yieldToMainThread(signal);
+            frameDeadline = performance.now() + 16;
+          }
+        }
+
+        if (!signal.aborted && (i % 5 === 0 || i === total - 1)) {
+          updateProgress(i + 1, total);
+        }
+      }
+
+      if (!signal.aborted && newline === "linux-bracketed" && normalized.includes("\n")) {
+        await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs, signal);
+        for (const seqChar of "[201~") {
+          if (signal.aborted) break;
+          await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs, signal);
+        }
+      }
+
+      if (!signal.aborted) {
+        isTyping = false;
+        activeAbortController = null;
+        btnStop.style.display = "none";
+        btnType.style.display = "block";
+        syncPillState();
+        progressLabel.textContent = "Done";
+        if (hudVisible) {
+          showHud(`Done (${total.toLocaleString()} chars typed)`, false, 1600);
+        }
+        setTimeout(() => {
+          if (!isBusy()) progressWrap.style.display = "none";
+        }, 1800);
+        safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: false });
+      }
+    } catch {
+      if (!signal.aborted) {
+        stopTyping("Stopped (error)");
       }
     }
-
-    if (!abortFlag && newline === "linux-bracketed" && normalized.includes("\n")) {
-      await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs);
-      for (const seqChar of "[201~") {
-        await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs);
-      }
-    }
-
-    isTyping = false;
-    btnStop.style.display = "none";
-    btnType.style.display = "block";
-    progressLabel.textContent = abortFlag ? "Stopped" : "Done";
-    setTimeout(() => {
-      if (!isTyping) progressWrap.style.display = "none";
-    }, 1800);
   }
 
-  function showCountdownOverlay(seconds) {
-    return new Promise((resolve) => {
-      if (!seconds || seconds <= 0) return resolve(true);
-      const badge = document.createElement("div");
-      Object.assign(badge.style, {
-        position: "fixed",
-        top: "16px",
-        right: "16px",
-        zIndex: "2147483647",
-        background: "#0f172a",
-        color: "#f8fafc",
-        padding: "10px 16px",
-        borderRadius: "8px",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-        fontSize: "13px",
-        fontWeight: "600",
-        boxShadow: "0 10px 25px rgba(0,0,0,0.4)",
-        border: "1px solid #38bdf8"
-      });
-      document.body.appendChild(badge);
+  async function triggerQuickFire(incomingSettings) {
+    if (isBusy()) {
+      stopTyping("Stopped");
+      return;
+    }
+    if (incomingSettings) settings = { ...settings, ...incomingSettings };
 
-      let remaining = seconds;
-      badge.textContent = `CopyType Bastion starting in ${remaining}s...`;
-      const timer = setInterval(() => {
-        remaining -= 1;
-        if (remaining <= 0) {
-          clearInterval(timer);
-          badge.remove();
-          resolve(true);
-        } else {
-          badge.textContent = `CopyType Bastion starting in ${remaining}s...`;
-        }
-      }, 1000);
-    });
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      showHud("Click inside the Bastion tab first so clipboard access is allowed.", false, 3000);
+      return;
+    }
+
+    if (!text) {
+      showHud("Clipboard is empty.", false, 2000);
+      return;
+    }
+
+    // Never blind-type half of a truncated script in Quick-Fire mode; open preview with clear warning
+    if (text.length > MAX_CHARS) {
+      previewText.value = text.slice(0, MAX_CHARS);
+      showPanel(false);
+      showWarning(
+        `Quick-Fire paused: Clipboard has ${text.length.toLocaleString()} chars (max ${MAX_CHARS.toLocaleString()}). Review truncated text below before typing, or use the Airlock/Inbox for large files.`
+      );
+      updateStats();
+      return;
+    }
+
+    const controller = new AbortController();
+    activeAbortController = controller;
+    isCountingDown = true;
+    syncPillState();
+    safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: true });
+
+    const ready = await runCountdown(settings.quickFireCountdownSec ?? 2, text.length, controller.signal);
+    isCountingDown = false;
+
+    if (!ready || controller.signal.aborted) {
+      activeAbortController = null;
+      syncPillState();
+      safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: false });
+      return;
+    }
+
+    activeAbortController = null;
+    await startTyping(text, settings, true);
+  }
+
+  function bindInstantStop(buttonEl) {
+    const handler = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      stopTyping("Stopped");
+    };
+    buttonEl.addEventListener("pointerdown", handler);
+    buttonEl.addEventListener("click", handler);
   }
 
   newlineMode.addEventListener("change", () => {
@@ -603,21 +970,41 @@
     safeStorageSet({ keyboardLayout: keyboardLayout.value });
   });
 
-  previewText.addEventListener("input", updateStats);
+  previewText.addEventListener("input", () => {
+    if (previewText.value.length < MAX_CHARS) {
+      showWarning("");
+    }
+    updateStats();
+  });
+
   btnGrab.addEventListener("click", grabClipboard);
 
   btnType.addEventListener("click", () => {
     if (previewText.value) {
-      startTyping(previewText.value, settings);
+      startTyping(previewText.value, settings, false);
     }
   });
 
-  btnStop.addEventListener("click", () => {
-    abortFlag = true;
-  });
+  bindInstantStop(btnStop);
+  bindInstantStop(btnHudStop);
 
   shadow.getElementById("btnMinimize").addEventListener("click", minimizePanel);
-  miniPill.addEventListener("click", () => showPanel(false));
+
+  miniPill.addEventListener("pointerdown", (e) => {
+    if (isBusy()) {
+      e.preventDefault();
+      e.stopPropagation();
+      stopTyping("Stopped");
+    }
+  });
+  miniPill.addEventListener("click", () => {
+    if (isBusy()) {
+      stopTyping("Stopped");
+      return;
+    }
+    showPanel(false);
+  });
+
   shadow.getElementById("btnClose").addEventListener("click", hidePanel);
   shadow.getElementById("btnSettings").addEventListener("click", () => {
     safeSendMessage({ action: "OPEN_SETTINGS" });
@@ -638,32 +1025,46 @@
       });
 
       api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+        if (!msg || !msg.action) {
+          sendResponse({ ok: false });
+          return false;
+        }
+
+        if (msg.action === "PING_BASTION") {
+          sendResponse({ ready: true, busy: isBusy() });
+          return false;
+        }
+
+        if (msg.action === "STOP_TYPING") {
+          stopTyping("Stopped", false);
+          sendResponse({ stopped: true });
+          return false;
+        }
+
         if (msg.action === "TOGGLE_PANEL") {
+          if (isBusy()) {
+            stopTyping("Stopped");
+            sendResponse({ stopped: true });
+            return false;
+          }
           if (msg.settings) settings = { ...settings, ...msg.settings };
           if (!panelVisible || panelMinimized) {
+            hideHud();
             showPanel(true);
           } else {
             hidePanel();
           }
           sendResponse({ visible: panelVisible });
-          return true;
+          return false;
         }
 
         if (msg.action === "QUICK_FIRE_TYPE") {
-          if (msg.settings) settings = { ...settings, ...msg.settings };
-          (async () => {
-            try {
-              const text = await navigator.clipboard.readText();
-              if (!text) return;
-              await showCountdownOverlay(settings.quickFireCountdownSec ?? 2);
-              startTyping(text, settings);
-            } catch {
-              // Ignore if clipboard access is blocked
-            }
-          })();
+          triggerQuickFire(msg.settings);
           sendResponse({ started: true });
-          return true;
+          return false;
         }
+
+        return false;
       });
     } catch {
       // Context invalidated
@@ -679,8 +1080,11 @@
       newlineMode.value = settings.newlineMode;
       keyboardLayout.value = settings.keyboardLayout;
       speedBadge.textContent = `Speed: ${settings.typingDelayMs}ms`;
+      updateStats();
 
-      if (!settings.quickFire && settings.autoShowPanel && window.location.hostname.includes("bastion.azure.com")) {
+      await safeSendMessage({ action: "BASTION_READY" });
+
+      if (!settings.quickFire && settings.autoShowPanel) {
         showPanel(true);
       }
     } catch {

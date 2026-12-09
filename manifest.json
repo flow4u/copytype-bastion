@@ -17,9 +17,11 @@
     "contextMenus"
   ],
   "host_permissions": [
-    "https://*.bastion.azure.com/*",
-    "https://portal.azure.com/*"
+    "https://*.bastion.azure.com/*"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none';"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -38,8 +40,7 @@
   "content_scripts": [
     {
       "matches": [
-        "https://*.bastion.azure.com/*",
-        "https://portal.azure.com/*"
+        "https://*.bastion.azure.com/*"
       ],
       "js": ["keymap.js", "content.js"],
       "all_frames": true,
