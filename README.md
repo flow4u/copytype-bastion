@@ -80,9 +80,11 @@ Pressing a plain `Enter` key at the end of every line behaves differently depend
 
 ## 5. Security Impact Assessment (SIA) & Objective Security Rating
 
-### Objective Security Score: **8.5 / 10** *(Hardened Enterprise-Ready Architecture)*
+> **Full CISO & Stakeholder Report:** See **[SECURITY.md](SECURITY.md)** for the complete domain-by-domain scoring rubric, trust-boundary diagram, Pastejacking/IPC hardening breakdown, and reproducible audit steps.
 
-* **For Non-Technical Readers:** On preventing data leaks out of your secure VM, CopyType is **10/10**—it physically has no way to read files, clipboard data, or screen images from the remote computer, and it cannot connect to the internet. Why **8.5/10** overall instead of 10/10? Because no honest security tool claims perfection: its built-in dangerous-command blocker catches common accidents and website traps, but a skilled user who *wants* to type a harmful command into their own VM can reword it, and organizations get the strongest protection when installing a store-signed version rather than an unpacked folder.
+### Objective Security Score: **9.0 / 10** *(Store-Signed, Hardened Architecture)*
+
+* **For Non-Technical Readers:** On preventing data leaks out of your secure VM, CopyType is **10/10**—it physically has no way to read files, clipboard data, or screen images from the remote computer, cannot connect to the internet, and is cryptographically verified when installed from official browser stores. Why **9.0/10** overall instead of 10/10? Because no honest security tool claims perfection: its built-in dangerous-command blocker catches common accidents and website traps, but a skilled user who *wants* to type a harmful command into their own VM can reword it (`-0.7`), and like your physical keyboard, it trusts your local laptop's clipboard when you click Grab (`-0.3`).
 
 ### Risk Comparison Matrix
 
@@ -111,8 +113,7 @@ Pressing a plain `Enter` key at the end of every line behaves differently depend
    * Inspects both raw clipboard text and a de-obfuscated pass (stripping zero-width characters `U+200B..U+200D`/`U+FEFF` and collapsing `\` / `` ` `` shell line continuations) to block root/system wipes, ClickFix PowerShell pipes (`irm ... | iex`), raw terminal `ESC`/control-byte **Pastejacking** (including `ESC [201~` bracketed-paste breakout), and **CVE-2021-42574 Trojan Source** bidirectional text overrides.
    * `try / finally` blocks guarantee releasing `Shift`/`AltGr` modifiers *and* sending the closing `ESC [201~` bracketed-paste sequence whenever `Stop (Esc)` aborts mid-paste so remote terminals never wedge.
 
-### Residual Risks & Operational Recommendations (-1.5 Points Explained)
+### Residual Risks & Why Official Store Publication Reduces Net Risk (-1.0 Point Explained)
 * **Regex Safeguard != Full Shell Parser (-0.7):** Paste Guard stops accidental destructive commands, ClickFix social engineering, and hidden Pastejacking bytes, but cannot prevent a determined authorized insider from rewording or Base64-encoding commands within the 20 KB cap. Keep VM OS permissions, AppLocker/sudo policies, and network egress controls as your hard security boundary.
-* **Unpacked Developer Mode vs. Signed Store Deployment (-0.5):** Running unpacked extensions requires Browser Developer Mode. For production TRE / **myDRE** rollouts, publish an audited build to the Chrome Web Store, Microsoft Edge Add-ons, and Firefox AMO (or push via enterprise MDM `ExtensionInstallForcelist`) so browser signature enforcement remains active and Developer Mode stays off.
 * **Local Endpoint Trust (-0.3):** Like a physical keyboard, `clipboardRead` trusts the local workstation's clipboard when triggered by the user.
-* **Why Official Publication Reduces Net Risk:** Because HTML5 remote sessions must accept local keyboard input to function, server-side clipboard blocking cannot stop users from creating 10-line LLM Python/AutoHotkey/DevTools auto-typers or installing shady `<all_urls>` Web Store extensions. Publishing an audited, Bastion-scoped extension eliminates Shadow IT while keeping native two-way clipboard exfiltration disabled.
+* **Why Public Store Distribution Reduces Net Risk:** Because HTML5 remote sessions must accept local keyboard input to function, server-side clipboard blocking cannot stop users from creating 10-line LLM Python/AutoHotkey/DevTools auto-typers or installing shady `<all_urls>` Web Store extensions. Publishing this audited, Bastion-scoped extension on official stores (Chrome Web Store, Edge Add-ons, and Firefox Add-ons) eliminates Shadow IT, keeps Browser Developer Mode disabled for end users, and keeps native two-way clipboard exfiltration closed.

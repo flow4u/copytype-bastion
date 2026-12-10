@@ -348,8 +348,8 @@
     <h2>5. Security Impact Assessment (SIA) &amp; Objective Security Rating</h2>
 
     <div class="score-box">
-      <strong>Objective Security Posture Score: <span class="tag-ok">8.5 / 10</span> (Hardened Enterprise-Ready Architecture)</strong><br />
-      <strong>In simple terms:</strong> CopyType cannot leak data out of your VM (<strong>10/10 on confidentiality/egress</strong>), cannot talk to the internet, and seals its UI from web pages. The remaining <strong>1.5 points</strong> reflect honest real-world limits shared by <em>all</em> keyboard tools: pattern filters cannot catch every creatively rewritten command, and organizations should distribute a store-signed/MDM-pinned package rather than leaving browsers in unpacked Developer Mode.
+      <strong>Objective Security Posture Score: <span class="tag-ok">9.0 / 10</span> (Store-Signed, Hardened Architecture)</strong><br />
+      <strong>In simple terms:</strong> CopyType cannot leak data out of your VM (<strong>10/10 on confidentiality/egress</strong>), cannot talk to the internet, is cryptographically signed through official browser extension stores, and seals its UI from web pages. The remaining <strong>1.0 point</strong> reflects honest real-world limits shared by <em>all</em> keyboard tools: pattern filters cannot catch every creatively rewritten command, and CopyType trusts whatever you intentionally copied onto your own laptop's clipboard.
     </div>
 
     <h3>Comparison: Native Clipboard vs. Unmanaged DIY Tools vs. CopyType Bastion</h3>
@@ -419,12 +419,11 @@
       </li>
     </ul>
 
-    <h3>Residual Risks &amp; Why Official Store Distribution Reduces Net Risk</h3>
+    <h3>Residual Risks &amp; Why Official Store Distribution Reduces Net Risk (-1.0 Point Explained)</h3>
     <ul>
       <li><strong>Residual Risk 1 — Pattern Guard vs. Intentional Insider Obfuscation (-0.7):</strong> Regex inspection prevents accidental self-harm, ClickFix social engineering, and hidden Pastejacking bytes, but an authorized user who intentionally wants to run harmful code inside their own VM can write a custom script without matching signature patterns (bounded to 20 KB per run). Enforce VM privilege separation and egress firewalling as primary controls.</li>
-      <li><strong>Residual Risk 2 — Unpacked Developer Mode vs. Signed Store Policy (-0.5):</strong> Loading unpacked folders requires Browser Developer Mode, where local workstation malware could edit files on disk. <strong>Recommendation:</strong> Publish an audited build to the Chrome Web Store / Edge Add-ons / Firefox AMO (or deploy via enterprise <code>ExtensionInstallForcelist</code> policy) so browser cryptographic signature verification is enforced and Developer Mode stays disabled.</li>
-      <li><strong>Residual Risk 3 — Local Endpoint Hygiene (-0.3):</strong> Like physical keystrokes, <code>clipboardRead</code> trusts the local OS clipboard at the moment of user interaction.</li>
-      <li><strong>Net Risk Reduction Over Shadow IT:</strong> Because HTML5 remote sessions must accept local keyboard events to work, blocking Copy/Paste without providing a safe one-way tool pushes researchers toward unvetted AutoHotkey/Python macros or Web Store "auto-typers" demanding <code>&lt;all_urls&gt;</code>. Providing a narrowly scoped, zero-dependency, audited extension eliminates Shadow IT while keeping bidirectional clipboard exfiltration closed.</li>
+      <li><strong>Residual Risk 2 — Local Endpoint Hygiene (-0.3):</strong> Like physical keystrokes, <code>clipboardRead</code> trusts the local OS clipboard at the moment of user interaction.</li>
+      <li><strong>Net Risk Reduction Over Shadow IT:</strong> Because HTML5 remote sessions must accept local keyboard events to work, blocking Copy/Paste without providing a safe one-way tool pushes researchers toward unvetted AutoHotkey/Python macros or Web Store "auto-typers" demanding <code>&lt;all_urls&gt;</code>. Publishing this audited, narrowly scoped extension on official browser stores (Chrome Web Store, Microsoft Edge Add-ons, and Firefox Add-ons) eliminates Shadow IT, keeps Browser Developer Mode off, and keeps bidirectional clipboard exfiltration closed.</li>
     </ul>
   </div>
 
