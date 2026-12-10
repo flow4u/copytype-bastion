@@ -88,7 +88,7 @@
   <p class="subtitle">Unidirectional keystroke bridge for Azure Bastion &amp; Trusted Research Environments (myDRE)</p>
 
   <div class="notice">
-    <strong>Strict Host Isolation:</strong> CopyType Bastion <strong>only runs inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>). It has zero permissions on <code>portal.azure.com</code> or any other website, and makes zero network requests.
+    <strong>Strict Host Isolation:</strong> CopyType Bastion <strong>only runs inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>). It has zero permissions on <code>portal.azure.com</code> or any other website, and makes no external network requests.
   </div>
 
   <div class="repo-banner">
@@ -128,6 +128,7 @@
         </ul>
       </li>
       <li><strong>Quick-Fire Mode:</strong> Clicking the toolbar icon reads your clipboard and types after a short countdown with a floating <strong>Stop (Esc)</strong> bar. If your clipboard exceeds <strong>20,000 characters</strong>, Quick-Fire automatically pauses and opens the preview panel so a truncated command is never typed blindly.</li>
+      <li><strong>Harmful-command safeguard:</strong> Before typing, including in Quick-Fire, CopyType checks clipboard text against bundled Linux and Windows rules for common harmful commands. A match blocks typing and opens a warning showing the risk category and example commands. There is no override button; rules that cannot be loaded or validated also block typing.</li>
     </ul>
   </div>
 
@@ -176,7 +177,7 @@
             <td><strong>Browser &amp; Token Exposure</strong></td>
             <td>None (native platform feature)</td>
             <td><span class="tag-risk">HIGH</span> — Often requires <code>&lt;all_urls&gt;</code>, OS binaries, or Dev Mode</td>
-            <td><span class="tag-ok">LOW</span> — Scoped only to <code>*.bastion.azure.com</code>; <code>connect-src 'none'</code></td>
+            <td><span class="tag-ok">LOW</span> — Scoped only to <code>*.bastion.azure.com</code>; <code>connect-src 'self'</code></td>
           </tr>
         </tbody>
       </table>
@@ -185,11 +186,13 @@
     <h3>Technical Scrutiny (For CISOs, DPOs &amp; Security Advisors)</h3>
     <ul>
       <li><strong>Zero Confidentiality / Egress Impact:</strong> Requests <code>clipboardRead</code> only (no <code>clipboardWrite</code>, <code>tabCapture</code>, or <code>desktopCapture</code>). Synthetic <code>KeyboardEvent</code> dispatch moves data strictly inward; VM egress controls (myDRE Outbox) remain 100% intact.</li>
-      <li><strong>Browser-Enforced Zero Network (<code>connect-src 'none'</code>):</strong> Extension pages enforce <code>script-src 'self'; object-src 'none'; connect-src 'none'</code> in <code>manifest.json</code>, blocking <code>fetch</code>, <code>XMLHttpRequest</code>, and <code>WebSocket</code> exfiltration. Clipboard text is never written to <code>chrome.storage</code> or disk.</li>
+      <li><strong>No External Network (<code>connect-src 'self'</code>):</strong> Extension pages may connect only to their own origin to load the bundled <code>rules.json</code>; remote destinations are blocked. Clipboard text is never written to <code>chrome.storage</code> or disk.</li>
       <li><strong>Strict Host Boundary:</strong> Runs exclusively on <code>https://*.bastion.azure.com/*</code>. Even <code>portal.azure.com</code> is excluded from <code>host_permissions</code>, preventing interaction with Azure IAM blades or management tokens.</li>
       <li><strong>Maximum Damage &amp; 20,000-Character Cap:</strong> Worst-case misuse is typing unvetted code or Base64-encoded payloads into the VM (Ingress/Integrity). The hard <strong>20,000-character limit</strong> (~20 KB ceiling) plus keystroke pacing makes smuggling binaries or datasets impractical while keeping everyday R, Python, SQL, and PowerShell snippets effortless.</li>
+      <li><strong>Common Harmful-Command Protection:</strong> Before typing, the extension evaluates clipboard text against bundled rules covering common destructive Linux and Windows commands, such as recursive system deletion, disk wipes/formats, fork bombs, and critical system changes. A match blocks typing and identifies the matched target with examples. If the rules cannot be loaded or validated, typing is blocked.</li>
       <li><strong>Anti-Mistake Guardrails:</strong> Editable preview by default, explicit truncation alert above 20,000 characters, Quick-Fire pause on oversized clipboards, automatic release of <code>Shift</code>/<code>AltGr</code> modifiers on abort, and an instant <code>AbortController</code> kill switch.</li>
     </ul>
+    <p><strong>Security limitation:</strong> The command checks are pattern-based safeguards, not a complete command analyzer or a replacement for VM controls. They protect against commands covered by the bundled rules but may not detect every harmful, altered, or obfuscated command. Users and security officers should continue to review commands before running them.</p>
 
     <h3>Why Official Publication (e.g., by anDREa / Institution) Reduces Net Risk</h3>
     <p>
@@ -207,7 +210,7 @@
     </p>
     <ul>
       <li><strong>Repository:</strong> <a href="https://github.com/flow4u/copytype-bastion" target="_blank" rel="noopener noreferrer">https://github.com/flow4u/copytype-bastion</a></li>
-      <li><strong>Audit Scope (5 small files):</strong> <code>manifest.json</code> (permissions &amp; CSP), <code>background.js</code> (badge &amp; stop routing), <code>content.js</code> (Shadow DOM UI, 20k cap &amp; keystroke loop), <code>keymap.js</code> (static layout table), and <code>options.js</code> (settings storage).</li>
+      <li><strong>Audit Scope (6 small files):</strong> <code>manifest.json</code> (permissions &amp; CSP), <code>background.js</code> (badge, stop routing &amp; rules loading), <code>content.js</code> (safety checks, warning UI, 20k cap &amp; keystroke loop), <code>rules.json</code> (patterns, flags &amp; self-test examples), <code>keymap.js</code> (static layout table), and <code>options.js</code> (settings storage).</li>
       <li><strong>Self-Compilation from Source:</strong> Clone the repository, inspect the code, optionally run <code>node generate-icons.js</code> (uses only built-in Node.js <code>zlib</code>/<code>fs</code> modules) to regenerate toolbar PNGs from scratch, and load or enterprise-sign your verified folder directly.</li>
     </ul>
   </div>

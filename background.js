@@ -9,6 +9,18 @@ const DEFAULT_SETTINGS = {
   quickFireCountdownSec: 2
 };
 
+let pasteRulesPromise = null;
+
+function getPasteRules() {
+  if (!pasteRulesPromise) {
+    pasteRulesPromise = fetch(api.runtime.getURL("rules.json")).then((response) => {
+      if (!response.ok) throw new Error("Unable to load clipboard safety rules");
+      return response.json();
+    });
+  }
+  return pasteRulesPromise;
+}
+
 function isBastionUrl(url) {
   if (!url) return false;
   try {
@@ -190,6 +202,16 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.action === "OPEN_HELP") {
       await api.tabs.create({ url: api.runtime.getURL("help.html") });
       sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.action === "GET_PASTE_RULES") {
+      try {
+        const config = await getPasteRules();
+        sendResponse({ ok: true, rules: config.rules });
+      } catch {
+        sendResponse({ ok: false });
+      }
       return;
     }
 

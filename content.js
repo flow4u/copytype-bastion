@@ -2,6 +2,7 @@
   const api = typeof browser !== "undefined" ? browser : chrome;
 
   const MAX_CHARS = 20000;
+  const SAFETY_RULE_FLAGS = ["", "i", "m", "im"];
 
   function shouldActivateInThisFrame() {
     const host = window.location.hostname;
@@ -44,6 +45,7 @@
   let hudVisible = false;
   let hudDismissTimer = null;
   let lastFocusedTarget = null;
+  let safetyRulesPromise = null;
 
   function isBusy() {
     return isTyping || isCountingDown;
@@ -360,6 +362,78 @@
         margin-bottom: 8px;
       }
 
+      .safety-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(2, 6, 23, 0.78);
+        backdrop-filter: blur(4px);
+      }
+      .safety-overlay.visible { display: flex; }
+      .safety-dialog {
+        width: min(460px, 100%);
+        max-height: min(80vh, 620px);
+        overflow: auto;
+        padding: 22px;
+        background: #111827;
+        border: 1px solid #7f1d1d;
+        border-radius: 12px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      }
+      .safety-title {
+        margin-bottom: 8px;
+        color: #fecaca;
+        font-size: 17px;
+        line-height: 1.3;
+      }
+      .safety-description {
+        margin-bottom: 14px;
+        color: #cbd5e1;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .safety-matches {
+        display: grid;
+        gap: 8px;
+        margin: 0 0 18px;
+        padding: 0;
+        list-style: none;
+      }
+      .safety-match {
+        padding: 10px 12px;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 7px;
+      }
+      .safety-match-title {
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .safety-match-examples {
+        margin-top: 5px;
+        color: #cbd5e1;
+        font-size: 11px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .safety-acknowledge {
+        width: 100%;
+        padding: 9px 12px;
+        color: white;
+        background: #b91c1c;
+        border: 0;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .safety-acknowledge:hover { background: #991b1b; }
+
       .progress-wrap {
         display: none;
         margin-bottom: 10px;
@@ -482,7 +556,7 @@
         <div class="title-group">
           <span class="dot"></span>
           <span>CopyType Bastion</span>
-          <span class="beta">beta.2</span>
+          <span class="beta">beta.3</span>
         </div>
         <div class="win-controls">
           <button class="win-btn" id="btnHelp" title="Help &amp; Security Assessment">?</button>
@@ -555,6 +629,15 @@
       <span id="hudText">CopyType Bastion</span>
       <button class="hud-stop-btn" id="btnHudStop" title="Stop immediately (or press Esc)">Stop (Esc)</button>
     </div>
+
+    <div class="safety-overlay" id="safetyOverlay">
+      <section class="safety-dialog" role="alertdialog" aria-modal="true" aria-labelledby="safetyTitle" aria-describedby="safetyDescription" tabindex="-1">
+        <h2 class="safety-title" id="safetyTitle">Typing blocked</h2>
+        <p class="safety-description" id="safetyDescription"></p>
+        <ul class="safety-matches" id="safetyMatches"></ul>
+        <button class="safety-acknowledge" id="safetyAcknowledge">Understood</button>
+      </section>
+    </div>
   `;
 
   const panelBox = shadow.getElementById("panelBox");
@@ -567,6 +650,12 @@
   const dragHandle = shadow.getElementById("dragHandle");
   const previewText = shadow.getElementById("previewText");
   const warnBanner = shadow.getElementById("warnBanner");
+  const safetyOverlay = shadow.getElementById("safetyOverlay");
+  const safetyDialog = shadow.querySelector(".safety-dialog");
+  const safetyTitle = shadow.getElementById("safetyTitle");
+  const safetyDescription = shadow.getElementById("safetyDescription");
+  const safetyMatches = shadow.getElementById("safetyMatches");
+  const safetyAcknowledge = shadow.getElementById("safetyAcknowledge");
   const newlineMode = shadow.getElementById("newlineMode");
   const keyboardLayout = shadow.getElementById("keyboardLayout");
   const charCount = shadow.getElementById("charCount");
@@ -617,6 +706,106 @@
     }
     warnBanner.textContent = msg;
     warnBanner.style.display = "block";
+  }
+
+  function showSafetyWarning(matches) {
+    safetyMatches.replaceChildren();
+
+    if (!matches) {
+      safetyTitle.textContent = "Typing blocked — safety rules unavailable";
+      safetyDescription.textContent =
+        "CopyType could not verify this text against its safety rules. Nothing was typed into the VM. Reload the Bastion session and try again.";
+    } else {
+      safetyTitle.textContent = "Typing blocked — harmful command detected";
+      safetyDescription.textContent =
+        "The clipboard text matches one or more safeguards for potentially harmful commands. Nothing was typed into the VM.";
+      for (const rule of matches) {
+        const item = document.createElement("li");
+        item.className = "safety-match";
+
+        const target = document.createElement("div");
+        target.className = "safety-match-title";
+        target.textContent = `${rule.os === "windows" ? "Windows" : "Linux"} · ${rule.target}`;
+        item.appendChild(target);
+
+        if (rule.warningExamples.length) {
+          const examples = document.createElement("div");
+          examples.className = "safety-match-examples";
+          examples.textContent = `Examples: ${rule.warningExamples.join("; ")}`;
+          item.appendChild(examples);
+        }
+        safetyMatches.appendChild(item);
+      }
+    }
+
+    panelVisible = true;
+    panelMinimized = false;
+    safetyOverlay.classList.add("visible");
+    syncHostVisibility();
+    safetyAcknowledge.focus();
+  }
+
+  function compileSafetyRules(config) {
+    if (!config || !Array.isArray(config.rules) || config.rules.length === 0) {
+      throw new Error("Clipboard safety rules are missing");
+    }
+
+    return config.rules.map((rule) => {
+      if (
+        !rule ||
+        !["linux", "windows"].includes(rule.os) ||
+        typeof rule.target !== "string" ||
+        !rule.target.trim() ||
+        typeof rule.pattern !== "string" ||
+        !SAFETY_RULE_FLAGS.includes(rule.flags) ||
+        !Array.isArray(rule.catches) ||
+        !rule.catches.every((example) => typeof example === "string")
+      ) {
+        throw new Error("Clipboard safety rule is invalid");
+      }
+      const regex = new RegExp(rule.pattern, rule.flags);
+      if (!rule.catches.every((example) => regex.test(example))) {
+        throw new Error("Clipboard safety rule example does not match");
+      }
+      return { ...rule, regex };
+    });
+  }
+
+  function getSafetyRules() {
+    if (!safetyRulesPromise) {
+      safetyRulesPromise = api.runtime
+        .sendMessage({ action: "GET_PASTE_RULES" })
+        .then((response) => {
+          if (!response?.ok) throw new Error("Clipboard safety rules could not be loaded");
+          return compileSafetyRules(response);
+        });
+    }
+    return safetyRulesPromise;
+  }
+
+  async function blockIfUnsafe(text) {
+    let matches;
+    try {
+      const rules = await getSafetyRules();
+      matches = rules
+        .filter((rule) => rule.regex.test(text))
+        .map((rule) => {
+          const warningExamples = rule.catches.filter((example) => text.includes(example));
+          return {
+            ...rule,
+            warningExamples: warningExamples.length ? warningExamples : rule.catches.slice(0, 1)
+          };
+        });
+    } catch {
+      showSafetyWarning(null);
+      return true;
+    }
+
+    if (matches.length) {
+      showSafetyWarning(matches);
+      return true;
+    }
+    return false;
   }
 
   function showHud(message, showStopButton = true, autoHideMs = 0) {
@@ -705,6 +894,7 @@
         showWarning("");
       }
       updateStats();
+      await blockIfUnsafe(text);
     } catch {
       // Clipboard read requires recent user gesture or page focus
     }
@@ -796,6 +986,8 @@
 
   async function startTyping(rawText, activeOptions, useQuickHud = false) {
     if (isBusy() || !rawText) return;
+    if (await blockIfUnsafe(rawText)) return;
+    if (isBusy()) return;
 
     // Enforce hard 20,000-character security ceiling
     const normalized = rawText.slice(0, MAX_CHARS).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
@@ -919,6 +1111,12 @@
       return;
     }
 
+    if (await blockIfUnsafe(text)) {
+      previewText.value = text.slice(0, MAX_CHARS);
+      updateStats();
+      return;
+    }
+
     // Never blind-type half of a truncated script in Quick-Fire mode; open preview with clear warning
     if (text.length > MAX_CHARS) {
       previewText.value = text.slice(0, MAX_CHARS);
@@ -978,6 +1176,15 @@
   });
 
   btnGrab.addEventListener("click", grabClipboard);
+  safetyAcknowledge.addEventListener("click", () => {
+    safetyOverlay.classList.remove("visible");
+  });
+  safetyDialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      safetyOverlay.classList.remove("visible");
+    }
+  });
 
   btnType.addEventListener("click", () => {
     if (previewText.value) {

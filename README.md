@@ -1,12 +1,12 @@
-# CopyType Bastion `v0.1.0-beta.2`
+# CopyType Bastion `v0.1.1-beta.3`
 
 **Because when Copy-Paste is blocked, you Copy-Type.**
 
-> **Beta Release:** Unidirectional clipboard typing (`Local -> VM`), 20,000-character security cap, instant multi-trigger `Stop (Esc)`, draggable preview panel, Quick-Fire HUD, multi-line shell modes, and US/EU keyboard layouts.
+> **Beta Release:** Unidirectional clipboard typing (`Local -> VM`), blocks configured patterns for common harmful commands, 20,000-character security cap, instant multi-trigger `Stop (Esc)`, draggable preview panel, Quick-Fire HUD, multi-line shell modes, and US/EU keyboard layouts.
 
 **CopyType Bastion** is a lightweight, zero-dependency browser extension for **Chrome, Microsoft Edge, and Firefox** that types text from your local clipboard directly into **Azure Bastion** HTML5 sessions (RDP & SSH) using simulated keystrokes.
 
-> **Strict Host Isolation:** CopyType Bastion **only runs inside active Azure Bastion sessions** (`https://*.bastion.azure.com/*`). It has zero permissions on `portal.azure.com` or any other website, makes zero network calls (`connect-src 'none'`), and never stores clipboard contents.
+> **Strict Host Isolation:** CopyType Bastion **only runs inside active Azure Bastion sessions** (`https://*.bastion.azure.com/*`). It has zero permissions on `portal.azure.com` or any other website, makes no external network calls, and never stores clipboard contents.
 
 ---
 
@@ -41,6 +41,7 @@ Because CopyType Bastion uses plain, unminified JavaScript with **zero external 
    * Pressing your physical **`Esc`** key,
    * Clicking the red **`Stop Typing (Esc)`** corner pill when minimized, or
    * Clicking the **CopyType Bastion** browser toolbar icon (shows red **`STOP`** while active).
+5. **Harmful-command safeguard:** Before typing (including Quick-Fire), CopyType checks the text against its bundled Linux and Windows command rules. If a rule matches, typing is blocked and a warning identifies the risk category and example commands. There is no override button. This protects against commands covered by the rules, not every harmful command or altered/obfuscated version.
 
 ---
 
@@ -69,14 +70,17 @@ Right-click the toolbar icon and select **CopyType Bastion Settings** (or click 
 | **Direction** | Bidirectional (`Local <-> VM`) | `Local -> VM` *(unless malicious)* | **Strictly Unidirectional (`Local -> VM`)** |
 | **Data Exfiltration (Egress)** | **HIGH** — Instant bulk copy out of VM, bypassing Outbox | **MED–HIGH** — Shady add-ons/macros can scrape screens or log keys | **NONE** — Cannot read VM clipboard, files, or `<canvas>` pixels |
 | **Data Entry (Ingress)** | Unlimited instant paste | Unbounded script/macro injection | **Hard-capped at 20,000 chars** (~1.5–2.5 KB/min at `25ms`) |
-| **Browser Attack Surface** | None (native Azure feature) | **HIGH** — Broad `<all_urls>`, unsigned `.exe` tools, or Dev Mode | **LOW** — `*.bastion.azure.com` only; `connect-src 'none'`; zero deps |
+| **Browser Attack Surface** | None (native Azure feature) | **HIGH** — Broad `<all_urls>`, unsigned `.exe` tools, or Dev Mode | **LOW** — `*.bastion.azure.com` only; `connect-src 'self'`; zero deps |
 
 #### Technical Controls (For CISOs, DPOs & TRE Security Officers)
 1. **Unidirectional Data Flow (Zero Egress Risk):** Uses `clipboardRead` only—no `clipboardWrite`, `tabCapture`, `desktopCapture`, or canvas pixel inspection. Sensitive VM data still requires formal Outbox / Airlock approval to leave the environment.
-2. **Browser-Enforced Zero Network & Zero Persistence:** `manifest.json` enforces `content_security_policy` with `connect-src 'none'` (and Firefox `data_collection_permissions: none`). There are zero `fetch`, `XMLHttpRequest`, or `WebSocket` calls, and clipboard text is never written to `chrome.storage` or disk.
+2. **No External Network & Zero Persistence:** `manifest.json` permits extension pages to connect only to their own origin (`connect-src 'self'`) so the service worker can read the bundled `rules.json`; no external network access is allowed. Clipboard text is never written to `chrome.storage` or disk.
 3. **Least-Privilege Host Scope:** Restricted exclusively to `https://*.bastion.azure.com/*`. Even `https://portal.azure.com/*` is excluded so the extension cannot touch Azure IAM or portal management blades.
 4. **Bounded Ingress Impact (20,000-Character Cap):** Maximum misuse is typing unvetted scripts or small Base64 text into the VM. The hard **20,000-character limit** (~20 KB ceiling) combined with keystroke pacing makes bulk dataset or binary smuggling impractical, preserving the Airlock **Inbox** for file imports.
-5. **Operational Mistake Prevention:** Editable preview panel by default, explicit warning when input exceeds 20,000 characters, Quick-Fire safeguard against blind-typing truncated scripts, guaranteed release of `Shift`/`AltGr` modifiers on abort, and an instant `AbortController` kill switch.
+5. **Harmful-command safeguards:** Before any typing, including Quick-Fire, clipboard text is checked against bundled patterns for common destructive Linux and Windows commands (including recursive system deletion, disk wipes/formats, fork bombs, and critical system changes). A match blocks typing and displays the rule's target and examples; failure to load or validate the rules also blocks typing.
+6. **Operational Mistake Prevention:** Editable preview panel by default, explicit warning when input exceeds 20,000 characters, Quick-Fire safeguard against blind-typing truncated scripts, guaranteed release of `Shift`/`AltGr` modifiers on abort, and an instant `AbortController` kill switch.
+
+These are pattern-based safeguards, not a complete command analyzer or VM security boundary. They may not recognize every dangerous command, especially modified or obfuscated variants; users and security teams should continue to review commands before running them.
 
 #### Why Official Publication (e.g., by anDREa / Organization) Reduces Net Risk
 *"If we don't build it, users will do it anyway"* is normally a poor security argument—**except when client-side behavior cannot be technically blocked at the server boundary**. Because any remote session must accept local keystrokes to function, users can trivially create an AutoHotkey, AppleScript, Python `pyautogui`, or DevTools console auto-typer in two minutes with an LLM, or install random Web Store "auto-typers" requesting `<all_urls>` permissions.
