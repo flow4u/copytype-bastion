@@ -52,7 +52,7 @@
       ],
       "js": ["keymap.js", "content.js"],
       "all_frames": true,
-      "run_at": "document_idle"
+      "run_at": "document_start"
     }
   ],
   "browser_specific_settings": {

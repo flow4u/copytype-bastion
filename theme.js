@@ -1,4 +1,16 @@
-// Shared FOUC-free Light / Dark / System theme controller for extension pages (Settings & Help)
+/**
+ * theme.js — Shared FOUC-Free Light / Dark / System Theme Controller
+ *
+ * Loaded synchronously in `<head>` of extension pages (`options.html` and `help.html`).
+ *
+ * Why it uses both `localStorage` and `storage.sync`:
+ *  - Manifest V3 CSP forbids inline `<script>` tags in HTML, and `chrome.storage.sync.get()` is
+ *    asynchronous (which would cause a brief white/dark flash on load).
+ *  - By mirroring the active override into extension `localStorage`, this external `<head>` script
+ *    updates `<meta name="color-scheme">` and `<html data-theme="...">` synchronously BEFORE `<body>`
+ *    renders, eliminating Flash of Un-themed Content (FOUC), while keeping all tabs and Bastion
+ *    sessions synchronized via `storage.sync`.
+ */
 (() => {
   const api = typeof browser !== "undefined" ? browser : chrome;
   const STORAGE_KEY = "copytype-theme";
@@ -8,6 +20,9 @@
     return VALID_THEMES.has(value) ? value : "system";
   }
 
+  /**
+   * Reads the user's current OS/browser color-scheme preference (`"dark"` or `"light"`).
+   */
   function getSystemScheme() {
     try {
       return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -16,11 +31,19 @@
     }
   }
 
+  /**
+   * Resolves `"system"` into the currently rendered scheme (`"light"` or `"dark"`).
+   */
   function resolveEffectiveScheme(theme) {
     const normalized = normalizeTheme(theme);
     return normalized === "system" ? getSystemScheme() : normalized;
   }
 
+  /**
+   * Applies the theme to `<meta name="color-scheme">`, `<html data-theme="...">`, and `localStorage`:
+   *  - `"system"` removes `data-theme` and sets `<meta content="light dark">` so CSS follows OS mode.
+   *  - `"light"` / `"dark"` pins both native browser controls (scrollbars, inputs) and CSS variables.
+   */
   function applyThemeToDocument(theme) {
     const normalized = normalizeTheme(theme);
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -45,14 +68,19 @@
     }
   }
 
-  // Compute next theme for a 2-state comfort toggle (reverts to "system" when matching OS preference)
+  /**
+   * Smart 2-state toggle calculation:
+   * Flips to the opposite of what is *currently rendered* on screen. If that target matches the
+   * current OS preference, returns `"system"` instead of pinning so automatic OS day/night
+   * switching continues to work seamlessly.
+   */
   function computeToggledTheme(currentTheme) {
     const rendered = resolveEffectiveScheme(currentTheme);
     const target = rendered === "dark" ? "light" : "dark";
     return target === getSystemScheme() ? "system" : target;
   }
 
-  // Apply cached local theme synchronously before first paint to avoid FOUC
+  // 1. Apply cached theme synchronously before `<body>` first paints (prevents FOUC).
   try {
     const cached = localStorage.getItem(STORAGE_KEY);
     applyThemeToDocument(cached || "system");
@@ -60,7 +88,7 @@
     applyThemeToDocument("system");
   }
 
-  // Keep synchronized with chrome.storage.sync across extension pages & Bastion tabs
+  // 2. Reconcile with `storage.sync` and subscribe to live cross-tab updates.
   if (api?.storage?.sync) {
     (async () => {
       try {
@@ -74,6 +102,7 @@
     api.storage.onChanged?.addListener((changes, area) => {
       if (area === "sync" && changes.theme) {
         applyThemeToDocument(changes.theme.newValue);
+        syncPageThemeButton();
       }
     });
   }
@@ -81,9 +110,14 @@
   window.addEventListener("storage", (e) => {
     if (e.key === STORAGE_KEY) {
       applyThemeToDocument(e.newValue || "system");
+      syncPageThemeButton();
     }
   });
 
+  /**
+   * Updates the optional header toggle button (`#btnPageTheme` on `help.html`) to show the
+   * action that clicking it will perform.
+   */
   function syncPageThemeButton() {
     const btn = document.getElementById("btnPageTheme");
     if (!btn) return;
@@ -98,6 +132,7 @@
     }
   }
 
+  // Wire up optional page header buttons (`#btnPageTheme` and `#btnPageSettings`) once DOM loads.
   window.addEventListener("DOMContentLoaded", () => {
     const btn = document.getElementById("btnPageTheme");
     if (btn) {
@@ -128,9 +163,10 @@
   try {
     window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", syncPageThemeButton);
   } catch {
-    // Ignore
+    // Ignore environments without matchMedia change listener
   }
 
+  // Expose helper API for `options.js`.
   window.CopyTypeTheme = {
     normalizeTheme,
     getSystemScheme,

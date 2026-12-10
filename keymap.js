@@ -1,5 +1,25 @@
-// Maps characters to physical key codes, Shift, and AltGr modifiers across US & EU layouts
+/**
+ * keymap.js — Physical Scancode & Modifier Resolver for US and European Keyboard Layouts
+ *
+ * Why this module is needed:
+ *  Azure Bastion RDP (via Apache Guacamole) translates browser `KeyboardEvent`s into remote OS
+ *  scancodes using physical `code` (e.g., `KeyQ`, `Digit2`, `Minus`) plus `shiftKey` and
+ *  `modifierAltGraph` (`AltGr`), rather than trusting `event.key` alone.
+ *
+ *  In addition, layouts like US International, Dutch, German, French, Spanish, and Nordic treat
+ *  accent keys (`'`, `"`, `` ` ``, `~`, `^`, `´`, `¨`) as "dead keys" that wait for a second
+ *  keystroke before emitting the literal ASCII symbol. `resolveKey()` flags `needsDeadKeySpace`
+ *  so `content.js` can automatically send a trailing `Space` to flush the literal character.
+ */
 window.BastionKeymap = (() => {
+  /**
+   * Per-layout definitions:
+   *  - `name`: Human-readable label for UI display.
+   *  - `deadKeys`: Characters that behave as dead keys on that OS keyboard layout and therefore
+   *                require a follow-up `Space` keypress to output the standalone character.
+   *  - `overrides`: Layout-specific physical `code`, `shift`, and `altGr` mappings that differ
+   *                 from standard US QWERTY (`BASE_US`).
+   */
   const LAYOUTS = {
     "us-intl": {
       name: "US International (Default)",
@@ -36,6 +56,7 @@ window.BastionKeymap = (() => {
       name: "German (QWERTZ)",
       deadKeys: new Set(["^", "`", "´"]),
       overrides: {
+        // QWERTZ swaps physical Y and Z keys
         "y": { code: "KeyZ", shift: false },
         "Y": { code: "KeyZ", shift: true },
         "z": { code: "KeyY", shift: false },
@@ -63,6 +84,7 @@ window.BastionKeymap = (() => {
       name: "French (AZERTY)",
       deadKeys: new Set(["^", "¨"]),
       overrides: {
+        // AZERTY swaps A/Q, Z/W, and places M on physical Semicolon
         "a": { code: "KeyQ", shift: false },
         "A": { code: "KeyQ", shift: true },
         "q": { code: "KeyA", shift: false },
@@ -132,6 +154,7 @@ window.BastionKeymap = (() => {
     }
   };
 
+  // Baseline US QWERTY punctuation and whitespace scancodes used unless overridden above.
   const BASE_US = {
     " ": { code: "Space", shift: false },
     "\t": { code: "Tab", shift: false },
@@ -169,6 +192,11 @@ window.BastionKeymap = (() => {
     "?": { code: "Slash", shift: true }
   };
 
+  /**
+   * Infers a likely keyboard layout from `navigator.languages` (BCP-47 locale tags).
+   * Used as a fallback in Firefox (which omits `navigator.keyboard` for privacy) and to
+   * disambiguate QWERTY variants like Dutch (`nl`) vs. US International (`us-intl`).
+   */
   function inferLayoutFromLocale() {
     const langs =
       Array.isArray(navigator.languages) && navigator.languages.length
@@ -189,6 +217,12 @@ window.BastionKeymap = (() => {
     return null;
   }
 
+  /**
+   * Detects the active keyboard layout and reports how it was determined:
+   *  - `source: "hardware"`: Read directly from Chromium's Web Keyboard API (`getLayoutMap()`).
+   *  - `source: "locale"`: Inferred from browser language preferences (e.g., Firefox).
+   *  - `source: "default"`: Fallback to `us-intl`.
+   */
   async function detectSystemLayoutDetailed() {
     try {
       if (navigator.keyboard && typeof navigator.keyboard.getLayoutMap === "function") {
@@ -199,6 +233,7 @@ window.BastionKeymap = (() => {
         const bracketL = map.get("BracketLeft");
         const backslash = map.get("Backslash");
 
+        // Distinctive physical key signatures across European layouts
         if (keyQ === "a") return { layout: "fr", source: "hardware" };
         if (keyZ === "y") return { layout: "de", source: "hardware" };
         if (semi === "ñ") return { layout: "es", source: "hardware" };
@@ -214,7 +249,7 @@ window.BastionKeymap = (() => {
         }
       }
     } catch {
-      // Fall back to browser locale below
+      // Restricted context or unsupported browser; fall back to locale below.
     }
 
     const localeFallback = inferLayoutFromLocale();
@@ -224,30 +259,42 @@ window.BastionKeymap = (() => {
     return { layout: "us-intl", source: "default" };
   }
 
+  /**
+   * Convenience wrapper returning only the detected layout ID string.
+   */
   async function detectSystemLayout() {
     const res = await detectSystemLayoutDetailed();
     return res.layout;
   }
 
+  /**
+   * Resolves a single character into the physical key specification needed by `content.js`:
+   *  `{ key, code, shift, altGr?, needsDeadKeySpace }`
+   */
   function resolveKey(char, layoutId = "us-intl") {
     const layout = LAYOUTS[layoutId] || LAYOUTS["us-intl"];
     const needsDeadKeySpace = layout.deadKeys.has(char);
 
+    // 1. Layout-specific override (e.g., AZERTY, QWERTZ, AltGr brackets)
     if (layout.overrides[char]) {
       return { ...layout.overrides[char], key: char, needsDeadKeySpace };
     }
+    // 2. Standard US punctuation / space / tab
     if (BASE_US[char]) {
       return { ...BASE_US[char], key: char, needsDeadKeySpace };
     }
+    // 3. Lowercase & uppercase ASCII letters
     if (/^[a-z]$/.test(char)) {
       return { code: `Key${char.toUpperCase()}`, shift: false, key: char, needsDeadKeySpace: false };
     }
     if (/^[A-Z]$/.test(char)) {
       return { code: `Key${char}`, shift: true, key: char, needsDeadKeySpace: false };
     }
+    // 4. Top-row ASCII digits (0–9)
     if (/^[0-9]$/.test(char)) {
       return { code: `Digit${char}`, shift: false, key: char, needsDeadKeySpace: false };
     }
+    // 5. Non-ASCII / Unicode fallback (sent via `key` without physical scancode)
     return { code: "", shift: false, key: char, needsDeadKeySpace: false };
   }
 

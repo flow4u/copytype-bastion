@@ -1,4 +1,18 @@
-// Run: node generate-icons.js
+/**
+ * generate-icons.js — Zero-Dependency PNG Toolbar Icon Generator
+ *
+ * Usage:
+ *   node generate-icons.js
+ *
+ * Why this script uses raw Node.js `zlib` + PNG chunks instead of `sharp` or `canvas`:
+ *   Keeping zero third-party `npm` dependencies makes security auditing and self-compilation
+ *   trivial—anyone with standard Node.js can deterministically regenerate `icons/icon-{16,32,48,128}.png`
+ *   from plain, readable math without installing native binaries.
+ *
+ * Visual design (rendered in a virtual 128×128 coordinate space with 4×4 supersampling):
+ *   - Rounded squircle badge with an Azure Sky-to-Ocean diagonal gradient
+ *   - Crisp white `>` terminal prompt chevron + emerald `_` cursor bar
+ */
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
@@ -6,15 +20,21 @@ const zlib = require("zlib");
 const outDir = path.join(__dirname, "icons");
 if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 
+/**
+ * Computes standard IEEE 802.3 CRC-32 checksum required at the end of every PNG chunk.
+ */
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
     c ^= buf[i];
-    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   }
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * Encodes a single PNG chunk: `[4-byte length][4-byte ASCII type][data][4-byte CRC]`.
+ */
 function pngChunk(type, data) {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
@@ -24,7 +44,10 @@ function pngChunk(type, data) {
   return Buffer.concat([len, name, data, crc]);
 }
 
-// Distance from point (px, py) to line segment (ax, ay)-(bx, by)
+/**
+ * Euclidean distance from point `(px, py)` to line segment `(ax, ay) -> (bx, by)`.
+ * Used to draw smooth round-capped strokes for the `>` chevron and `_` cursor.
+ */
 function distToSegment(px, py, ax, ay, bx, by) {
   const dx = bx - ax;
   const dy = by - ay;
@@ -36,31 +59,37 @@ function distToSegment(px, py, ax, ay, bx, by) {
   return Math.hypot(px - cx, py - cy);
 }
 
-// Signed distance to rounded box centered at (64, 64) with half-size (56, 56) and radius 28
+/**
+ * Signed Distance Function (SDF) for a rounded rectangle centered at `(64, 64)`.
+ * Returns `<= 0` inside the rounded icon badge and `> 0` outside (transparent).
+ */
 function sdRoundBox(x, y, hx = 56, hy = 56, r = 28) {
   const qx = Math.abs(x - 64) - hx + r;
   const qy = Math.abs(y - 64) - hy + r;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
+/**
+ * Evaluates RGBA color `[r, g, b, a]` at virtual 128×128 coordinate `(x, y)`.
+ */
 function sampleColor(x, y) {
   const boxDist = sdRoundBox(x, y, 56, 56, 28);
   if (boxDist > 0) return [0, 0, 0, 0];
 
-  // Clean Azure Sky-to-Ocean gradient
+  // Diagonal Azure Sky (#0ea5e9) to Deep Ocean (#0369a1) background gradient
   const t = Math.max(0, Math.min(1, (x + y - 16) / 224));
-  let r = Math.round(14 * (1 - t) + 3 * t);
-  let g = Math.round(165 * (1 - t) + 105 * t);
-  let b = Math.round(233 * (1 - t) + 161 * t);
+  const r = Math.round(14 * (1 - t) + 3 * t);
+  const g = Math.round(165 * (1 - t) + 105 * t);
+  const b = Math.round(233 * (1 - t) + 161 * t);
 
-  // Bold white '>' chevron (stroke radius = 7.5 -> 15px thick)
+  // White `>` prompt chevron (stroke radius 7.5 -> 15px thick in 128-space)
   const dTop = distToSegment(x, y, 34, 43, 58, 64);
   const dBot = distToSegment(x, y, 58, 64, 34, 85);
   if (Math.min(dTop, dBot) <= 7.5) {
     return [255, 255, 255, 255];
   }
 
-  // Bold emerald '_' cursor bar (stroke radius = 7.5 -> 15px thick)
+  // Emerald `_` terminal cursor bar
   const dCursor = distToSegment(x, y, 68, 85, 95, 85);
   if (dCursor <= 7.5) {
     return [52, 211, 153, 255];
@@ -69,15 +98,23 @@ function sampleColor(x, y) {
   return [r, g, b, 255];
 }
 
+/**
+ * Renders an anti-aliased `size × size` 8-bit RGBA PNG buffer using 4×4 supersampling
+ * (premultiplied alpha averaging prevents dark fringes along curved icon edges).
+ */
 function renderIcon(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const ss = 4; // 4x4 supersampling for crisp anti-aliased edges at 16x16 & 32x32
+  const ss = 4;
 
   for (let py = 0; py < size; py++) {
     const rowStart = py * (size * 4 + 1);
-    raw[rowStart] = 0;
+    raw[rowStart] = 0; // PNG scanline filter type 0 (None)
     for (let px = 0; px < size; px++) {
-      let rSum = 0, gSum = 0, bSum = 0, aSum = 0;
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let aSum = 0;
+
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
           const u = ((px + (sx + 0.5) / ss) / size) * 128;
@@ -89,10 +126,14 @@ function renderIcon(size) {
           aSum += a;
         }
       }
+
       const samples = ss * ss;
       const idx = rowStart + 1 + px * 4;
       if (aSum === 0) {
-        raw[idx] = 0; raw[idx + 1] = 0; raw[idx + 2] = 0; raw[idx + 3] = 0;
+        raw[idx] = 0;
+        raw[idx + 1] = 0;
+        raw[idx + 2] = 0;
+        raw[idx + 3] = 0;
       } else {
         raw[idx] = Math.round(rSum / aSum);
         raw[idx + 1] = Math.round(gSum / aSum);
@@ -102,6 +143,7 @@ function renderIcon(size) {
     }
   }
 
+  // PNG IHDR: width, height, 8-bit depth, color type 6 (RGBA)
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
@@ -109,7 +151,7 @@ function renderIcon(size) {
   ihdr[9] = 6;
 
   return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), // Standard 8-byte PNG signature
     pngChunk("IHDR", ihdr),
     pngChunk("IDAT", zlib.deflateSync(raw)),
     pngChunk("IEND", Buffer.alloc(0))

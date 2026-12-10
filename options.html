@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>CopyType Bastion — Settings</title>
+  <!-- External head script applies Light/Dark/System theme synchronously before first paint (CSP-safe, zero FOUC) -->
   <script src="theme.js"></script>
   <style>
+    /* Base Light/Dark design tokens (default follows OS via `color-scheme: light dark`) */
     :root {
       color-scheme: light dark;
       --bg: #f8fafc;
@@ -182,6 +184,7 @@
       font-variant-numeric: tabular-nums;
     }
 
+    /* Full-bleed native range slider styled separately for WebKit/Blink and Firefox */
     input[type="range"] {
       --slider-track-size: 0.45rem;
       --slider-thumb-size: 1.1rem;
@@ -213,7 +216,8 @@
       --slider-direction: to left;
     }
     @supports not (opacity: progress(1, 0, 100)) {
-      input[type="range"] {
+      /* Full-bleed native range slider styled separately for WebKit/Blink and Firefox */
+    input[type="range"] {
         --slider-progress: calc(
           (var(--control-value) - var(--attr-min)) /
           (var(--attr-max) - var(--attr-min)) * 100%
@@ -352,12 +356,12 @@
     <div class="row">
       <div class="row-info">
         <label for="newlineMode">Default Multi-Line / Shell Mode</label>
-        <div class="desc">Choose how line breaks are transmitted to remote terminals or editors.</div>
+        <div class="desc" id="newlineModeDesc">Choose how line breaks are transmitted to remote terminals or editors.</div>
       </div>
       <select id="newlineMode">
+        <option value="windows-crlf">Windows CMD / PowerShell (Default)</option>
         <option value="linux-lf">Linux SSH (LF / Enter)</option>
         <option value="linux-bracketed">Linux SSH (Bracketed Block)</option>
-        <option value="windows-crlf">Windows CMD / PowerShell (CRLF)</option>
         <option value="soft-shift-enter">Soft Newline (Shift+Enter)</option>
       </select>
     </div>

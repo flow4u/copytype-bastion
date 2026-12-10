@@ -56,9 +56,22 @@ Right-click the toolbar icon and select **CopyType Bastion Settings** (or click 
 * **Appearance (`System` / `Light` / `Dark`):** Follows your OS theme automatically or pins Light or Dark mode across the floating panel, Settings, and Help Guide.
 * **Typing Speed (`0ms` – `100ms`):** Adjust keystroke pacing (`25ms–50ms` prevents dropped keys on high-latency VMs; `0ms` turbo mode yields every frame so `Stop` remains instant).
 * **Keyboard Layout & Auto-Detect:** Defaults to **US International**, with full support and hardware/locale detection for **US QWERTY, Dutch (NL), UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic** keyboards.
-* **Multi-Line / Shell Mode:** Switch between **Linux SSH (LF / Enter)**, **Linux SSH (Bracketed Block)** (dead-key-safe `ESC [200~ ... ESC [201~`), **Windows CMD / PowerShell**, and **Soft Newline (`Shift+Enter`)**.
+* **Multi-Line / Shell Mode:** Includes an in-panel **`?`** tooltip guide and live description in Settings (see table below).
 * **Auto-Open Preview Panel:** Automatically show the floating panel when opening a Bastion session, or keep it hidden until clicked.
 * **Quick-Fire Mode:** One-click toolbar mode that reads your clipboard, shows a brief countdown with a floating **`Stop (Esc)`** bar, and types automatically. Oversized clipboards (> 20,000 chars) pause and open the preview panel instead of blind-typing a half-cut script.
+
+---
+
+### Why Are There 4 Multi-Line / Shell Modes? (Which One Should I Pick?)
+
+Because CopyType simulates physical keystrokes rather than using a clipboard API, pressing a plain `Enter` key at every line break behaves differently depending on what application is active inside the VM (`vim` staircase-indents lines, Windows RDP consoles drop leading characters while scrolling prompts, and interactive REPLs/chat boxes submit line 1 before line 2 arrives).
+
+| Mode | What It Sends | Best Used For | Watch Out For |
+| :--- | :--- | :--- | :--- |
+| **Windows CMD / PS (Default)** | Windows `Enter` (`CRLF`) + extra RDP settle pause | Windows RDP sessions: **PowerShell**, **CMD**, Notepad, VS Code, and RStudio scripts | Slightly slower on very long multi-line files due to the post-line settle pause that prevents dropped characters |
+| **Linux SSH (LF / Enter)** | Standard `Enter` after each line | Running sequential commands in `bash` / `zsh` or plain text entry | Can cause cascading "staircase" auto-indent inside `vim` unless `:set paste` is enabled |
+| **Linux SSH (Bracketed)** | Wraps block in `ESC [200~` … `ESC [201~` | Pasting scripts into `vim`, `neovim`, `nano`, `ipython`, or modern `bash`/`zsh` without staircase indenting or premature line-by-line execution | **Terminal only:** Desktop GUI apps (Notepad, browsers) don't understand ANSI escapes and will literally type `[200~` |
+| **Soft (Shift+Enter)** | Holds `Shift + Enter` at each line break | Interactive prompts where bare `Enter` submits too early: **PowerShell PSReadLine**, Python/R REPLs, Jupyter, SQL consoles, or chat boxes *(click **`↵ Enter`** once at the end to execute)* | Plain editors that ignore `Shift+Enter` treat it like a normal newline |
 
 ---
 

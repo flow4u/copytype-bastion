@@ -1,17 +1,39 @@
+/**
+ * background.js — Manifest V3 Background Service Worker
+ *
+ * Responsibilities:
+ *  1. Seed default user settings and build toolbar right-click context menus on install/reload.
+ *  2. Maintain per-tab toolbar badge state ("ON", "⚡" for Quick-Fire, "STOP" in red while typing,
+ *     or blank on non-Bastion tabs) without keeping ephemeral state in global variables.
+ *  3. Route toolbar icon clicks: acts as an emergency STOP when a Bastion tab is actively typing,
+ *     or triggers Quick-Fire / toggles the floating panel when idle.
+ *  4. Serve bundled Paste Guard rules (`rules.json`) and open extension pages (`options.html`,
+ *     `help.html`) on behalf of content scripts running inside `*.bastion.azure.com`.
+ */
+
+// Cross-browser WebExtension namespace (`browser` in Firefox, `chrome` in Chromium/Edge).
 const api = typeof browser !== "undefined" ? browser : chrome;
 
+// Default user preferences synced across devices via `storage.sync`.
+// Note: Clipboard contents are NEVER stored here—only UI and pacing preferences.
 const DEFAULT_SETTINGS = {
   typingDelayMs: 25,
   keyboardLayout: "us-intl",
-  newlineMode: "linux-lf",
+  newlineMode: "windows-crlf",
   autoShowPanel: true,
   quickFire: false,
   quickFireCountdownSec: 2,
   theme: "system"
 };
 
+// Cached promise for reading `rules.json` within the current service-worker lifetime.
+// Cleared automatically on failure so a transient read hiccup never bricks future checks.
 let pasteRulesPromise = null;
 
+/**
+ * Loads and parses the bundled `rules.json` file containing Paste Guard regex patterns.
+ * Resets the cached promise if loading fails so subsequent attempts can retry cleanly.
+ */
 async function getPasteRules() {
   if (!pasteRulesPromise) {
     pasteRulesPromise = (async () => {
@@ -28,6 +50,10 @@ async function getPasteRules() {
   return pasteRulesPromise;
 }
 
+/**
+ * Strictly validates that a URL belongs to an HTTPS Azure Bastion host (`*.bastion.azure.com`).
+ * Uses `URL` hostname parsing rather than substring `.includes()` to prevent domain spoofing.
+ */
 function isBastionUrl(url) {
   if (!url) return false;
   try {
@@ -41,6 +67,11 @@ function isBastionUrl(url) {
   }
 }
 
+/**
+ * Queries the content script in `tabId` to check:
+ *  - `ready`: whether a Bastion session frame (standalone tab or embedded iframe) is active.
+ *  - `busy`: whether CopyType is currently counting down or streaming keystrokes.
+ */
 async function pingBastionTab(tabId) {
   try {
     const res = await api.tabs.sendMessage(tabId, { action: "PING_BASTION" });
@@ -49,26 +80,33 @@ async function pingBastionTab(tabId) {
       busy: Boolean(res && res.busy)
     };
   } catch {
+    // Content script is not injected on non-Bastion tabs or tabs still loading.
     return { ready: false, busy: false };
   }
 }
 
-async function isBastionTab(tab) {
-  if (!tab || !tab.id) return false;
-  if (isBastionUrl(tab.url)) return true;
-  const status = await pingBastionTab(tab.id);
-  return status.ready;
-}
-
+/**
+ * Renders a high-visibility red "STOP" badge while keystrokes or Quick-Fire countdown are active.
+ */
 async function setStopBadge(tabId) {
   try {
     await api.action.setBadgeText({ tabId, text: "STOP" });
     await api.action.setBadgeBackgroundColor({ tabId, color: "#ef4444" });
   } catch {
-    // Ignore restricted or closed tabs
+    // Ignore restricted system pages or tabs closed mid-update.
   }
 }
 
+/**
+ * Synchronizes the extension toolbar badge for `tabId`:
+ *  - Non-Bastion tab -> empty badge (extension stays completely dormant)
+ *  - Actively typing -> red "STOP"
+ *  - Quick-Fire mode -> blue "⚡"
+ *  - Standard mode   -> green "ON"
+ *
+ * @param {number} tabId
+ * @param {boolean|null} forceBusy Optional override when content script just reported state change.
+ */
 async function updateBadge(tabId, forceBusy = null) {
   try {
     const tab = await api.tabs.get(tabId);
@@ -95,10 +133,13 @@ async function updateBadge(tabId, forceBusy = null) {
       await api.action.setBadgeBackgroundColor({ tabId, color: "#10b981" });
     }
   } catch {
-    // Ignore restricted system pages (chrome://, edge://, about:)
+    // Ignore restricted browser pages (chrome://, edge://, about:).
   }
 }
 
+/**
+ * Rebuilds right-click menu items on the toolbar extension icon.
+ */
 async function setupContextMenus() {
   await new Promise((resolve) => api.contextMenus.removeAll(resolve));
   api.contextMenus.create({
@@ -113,12 +154,17 @@ async function setupContextMenus() {
   });
 }
 
+// --- Lifecycle & Tab Event Listeners (registered synchronously at top level for MV3) ---
+
 api.runtime.onInstalled.addListener(async () => {
+  // Preserve any existing user settings while backfilling newly added default keys.
   const existing = await api.storage.sync.get(null);
   await api.storage.sync.set({ ...DEFAULT_SETTINGS, ...existing });
   await setupContextMenus();
 
-  // Replace old content scripts in already-open Bastion tabs on extension reload
+  // Hot-swap content scripts on already-open top-level Bastion tabs after an extension update/reload.
+  // Note: We target only the top frame (`target: { tabId }`, NOT `allFrames: true`) so Chrome does not
+  // attempt to inject into sandboxed or `about:blank` subframes and log script-fetch errors.
   const openTabs = await api.tabs.query({
     url: ["https://*.bastion.azure.com/*"]
   });
@@ -140,7 +186,7 @@ api.runtime.onInstalled.addListener(async () => {
       });
       await updateBadge(tab.id);
     } catch {
-      // Ignore tabs that are still navigating or cannot be scripted
+      // Ignore tabs that are mid-navigation or restricted.
     }
   }
 });
@@ -168,18 +214,23 @@ api.storage.onChanged.addListener(async () => {
   if (tab && tab.id) await updateBadge(tab.id);
 });
 
+/**
+ * Toolbar icon click handler:
+ *  - Inactive on non-Bastion tabs.
+ *  - If typing/countdown is active, acts immediately as a one-click emergency kill switch.
+ *  - Otherwise triggers Quick-Fire typing or shows/hides the floating preview panel.
+ */
 api.action.onClicked.addListener(async (tab) => {
   if (!tab || !tab.id) return;
   const status = await pingBastionTab(tab.id);
   const valid = isBastionUrl(tab.url) || status.ready;
   if (!valid) return;
 
-  // Clicking the toolbar icon while typing or counting down always acts as an emergency STOP
   if (status.busy) {
     try {
       await api.tabs.sendMessage(tab.id, { action: "STOP_TYPING" });
     } catch {
-      // Ignore message error
+      // Ignore if tab closed
     }
     await updateBadge(tab.id, false);
     return;
@@ -190,10 +241,18 @@ api.action.onClicked.addListener(async (tab) => {
   try {
     await api.tabs.sendMessage(tab.id, { action, settings });
   } catch {
-    // Ignore if frame is still initializing
+    // Ignore if Bastion frame is still initializing
   }
 });
 
+/**
+ * Handles IPC messages sent by `content.js`:
+ *  - `OPEN_SETTINGS` / `OPEN_HELP`: Opens extension pages in a new browser tab.
+ *  - `GET_PASTE_RULES`: Returns parsed `rules.json` rules for Paste Guard validation.
+ *  - `BASTION_READY`: Refreshes the toolbar badge once a Bastion session frame initializes.
+ *  - `TYPING_STATE_CHANGED`: Flips the toolbar badge between `STOP` and `ON` / `⚡`.
+ *  - `BROADCAST_STOP`: Relays an emergency stop across all frames in the sender's tab.
+ */
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     if (!msg || !msg.action) {
@@ -239,7 +298,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       try {
         await api.tabs.sendMessage(sender.tab.id, { action: "STOP_TYPING" });
       } catch {
-        // Ignore
+        // Ignore if tab closed
       }
       await updateBadge(sender.tab.id, false);
       sendResponse({ ok: true });
@@ -248,5 +307,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
     sendResponse({ ok: false });
   })();
+
+  // Returning `true` synchronously keeps the `sendResponse` channel open for the async IIFE above.
   return true;
 });

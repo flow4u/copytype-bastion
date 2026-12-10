@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>CopyType Bastion — User Guide &amp; Security Assessment (SIA)</title>
+  <!-- External head script applies Light/Dark/System theme synchronously before first paint (CSP-safe, zero FOUC) -->
   <script src="theme.js"></script>
   <style>
+    /* Base Light/Dark design tokens (default follows OS via `color-scheme: light dark`) */
     :root {
       color-scheme: light dark;
       --bg: #f8fafc;
@@ -273,9 +275,10 @@
   <nav class="toc" aria-label="Quick section navigation">
     <span>Jump to:</span>
     <a href="#usage">1. Quick Start &amp; Controls</a>
-    <a href="#settings">2. Settings, Themes &amp; Modes</a>
-    <a href="#sia">3. Security Impact Assessment (SIA)</a>
-    <a href="#audit">4. Code Audit &amp; Self-Build</a>
+    <a href="#settings">2. Settings &amp; Safeguards</a>
+    <a href="#shell-modes">3. Multi-Line / Shell Modes</a>
+    <a href="#sia">4. Security Assessment (SIA)</a>
+    <a href="#audit">5. Code Audit &amp; Self-Build</a>
   </nav>
 
   <div class="notice">
@@ -318,21 +321,59 @@
       <li><strong>Appearance (Light / Dark / System):</strong> Follows your OS preference by default, or pins Light or Dark mode across the floating panel, Settings, and Help Guide.</li>
       <li><strong>Typing Speed (0ms – 100ms):</strong> Delay per character. Use <code>25ms–50ms</code> for high-latency VMs so characters never drop, or <code>0ms–10ms</code> for fast typing (main-thread yielding keeps <code>Stop</code> instant even at <code>0ms</code>).</li>
       <li><strong>Keyboard Layout &amp; Auto-Detect:</strong> Supports <strong>US International</strong>, US QWERTY, Dutch (NL), UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic layouts, including dead-key flushing across normal and bracketed modes.</li>
-      <li><strong>Multi-Line / Shell Modes:</strong>
-        <ul>
-          <li><code>Linux SSH (LF / Enter)</code> — Executes multi-line bash/zsh commands sequentially.</li>
-          <li><code>Linux SSH (Bracketed)</code> — Wraps multi-line text in dead-key-safe bracketed-paste sequences (<code>ESC [200~ ... ESC [201~</code>) for <code>vim</code>, <code>nano</code>, or modern shells.</li>
-          <li><code>Windows CMD / PS</code> — Standard line breaks for PowerShell, CMD, and Windows desktop apps.</li>
-          <li><code>Soft (Shift+Enter)</code> — Inserts line breaks in REPLs/IDEs without submitting early.</li>
-        </ul>
-      </li>
       <li><strong>Quick-Fire Mode:</strong> Clicking the toolbar icon reads your clipboard and types after a short countdown with a floating <strong>Stop (Esc)</strong> bar. Oversized clipboards (&gt; 20,000 chars) automatically pause and open the preview panel instead of blind-typing a truncated script.</li>
       <li><strong>Harmful-Command Safeguard (Paste Guard):</strong> Before typing (including Quick-Fire), CopyType checks clipboard text against bundled Linux and Windows rules in <code>rules.json</code> for destructive system commands (root recursive deletes, disk wipes/formats, fork bombs, bootloader/registry wipes, remote shell pipes). Matches—or unavailable/invalid rules—block typing with no override.</li>
     </ul>
   </div>
 
+  <!-- Section 3: Detailed explanation & decision table for the 4 Multi-Line / Shell modes -->
+  <div class="card" id="shell-modes">
+    <h2>3. Why Are There 4 Multi-Line / Shell Modes? (Which One Should I Pick?)</h2>
+    <p>
+      Because CopyType simulates physical keystrokes rather than using a clipboard API, pressing a plain <code>Enter</code> key at the end of each line behaves very differently depending on what app is focused inside your VM (for example: <code>vim</code> staircase-indents every line, Windows RDP consoles drop characters while scrolling, and REPLs/chat prompts submit line 1 before line 2 arrives). Click the <code>?</code> icon next to <strong>Multi-line / Shell</strong> anytime for a quick in-panel reminder.
+    </p>
+    <div class="table-wrap" role="region" aria-label="Multi-line and shell mode selection guide" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th>Mode</th>
+            <th>What It Sends</th>
+            <th>Best Used For</th>
+            <th>Watch Out For</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Windows CMD / PS (Default)</strong></td>
+            <td>Windows <code>Enter</code> (<code>CRLF</code>) + extra RDP line-settle pause</td>
+            <td>Windows RDP sessions: <strong>PowerShell</strong>, <strong>CMD</strong>, Notepad, VS Code, and RStudio scripts</td>
+            <td>Slightly slower on thousand-line files due to the protective post-line settle delay that prevents dropped leading characters</td>
+          </tr>
+          <tr>
+            <td><strong>Linux SSH (LF / Enter)</strong></td>
+            <td>Standard <code>Enter</code> at each line break</td>
+            <td>Running sequential commands in <code>bash</code> / <code>zsh</code> or plain text entry</td>
+            <td>Can cause cascading "staircase" auto-indentation inside <code>vim</code> unless <code>:set paste</code> is on</td>
+          </tr>
+          <tr>
+            <td><strong>Linux SSH (Bracketed)</strong></td>
+            <td>Wraps block in <code>ESC [200~</code> &hellip; <code>ESC [201~</code></td>
+            <td>Pasting scripts into <code>vim</code>, <code>neovim</code>, <code>nano</code>, <code>ipython</code>, or modern <code>bash</code>/<code>zsh</code> without auto-indent mangling or premature line-by-line execution</td>
+            <td><strong>Terminal only:</strong> Desktop GUI apps (like Notepad or browser forms) do not understand ANSI escapes and will literally type <code>[200~</code></td>
+          </tr>
+          <tr>
+            <td><strong>Soft (Shift+Enter)</strong></td>
+            <td>Holds <code>Shift + Enter</code> at each line break</td>
+            <td>Interactive prompts where bare <code>Enter</code> submits too early: <strong>PowerShell PSReadLine</strong>, Python/R REPLs, Jupyter, SQL consoles, or chat boxes (click <strong>↵ Enter</strong> once at the end to run)</td>
+            <td>Plain editors that ignore <code>Shift+Enter</code> behave just like normal <code>Enter</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="card" id="sia">
-    <h2>3. Security Impact Assessment (SIA)</h2>
+    <h2>4. Security Impact Assessment (SIA)</h2>
 
     <h3>Plain-English Summary (For Researchers &amp; Project Leads)</h3>
     <p>
@@ -408,7 +449,7 @@
   </div>
 
   <div class="card" id="audit">
-    <h2>4. Independent Code Audit &amp; Self-Compilation</h2>
+    <h2>5. Independent Code Audit &amp; Self-Compilation</h2>
     <p>
       CopyType Bastion contains no bundlers, minifiers, or external npm packages. Every line running in Chrome, Edge, or Firefox matches the repository source:
     </p>
