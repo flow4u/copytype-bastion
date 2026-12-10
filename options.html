@@ -47,13 +47,109 @@
     .row:last-child { margin-bottom: 0; }
     label { font-weight: 600; font-size: 14px; display: block; }
     .desc { font-size: 12px; color: #94a3b8; }
-    select, input[type="range"], input[type="number"] {
+    select, input[type="number"] {
       background: #0f172a;
       color: #f8fafc;
       border: 1px solid #334155;
       border-radius: 6px;
       padding: 6px 10px;
       font-size: 13px;
+    }
+    .range-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    #delayLabel {
+      font-weight: 600;
+      min-width: 52px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      --slider-track-size: 0.45rem;
+      --slider-thumb-size: 1.1rem;
+      --slider-track-radius: 999px;
+      --slider-thumb-radius: 50%;
+      --slider-track-color: #64748b;
+      --slider-fill-color: #38bdf8;
+      --slider-thumb-color: #f8fafc;
+      --slider-direction: to right;
+      --attr-min: attr(min type(<number>), 0);
+      --attr-max: attr(max type(<number>), 100);
+      --control-value: attr(value type(<number>), 25);
+      --slider-progress: calc(
+        progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+      );
+
+      -webkit-appearance: none;
+      appearance: none;
+      inline-size: 160px;
+      block-size: 2rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]:dir(rtl) {
+      --slider-direction: to left;
+    }
+    @supports not (opacity: progress(1, 0, 100)) {
+      input[type="range"] {
+        --slider-progress: calc(
+          (var(--control-value) - var(--attr-min)) /
+          (var(--attr-max) - var(--attr-min)) * 100%
+        );
+      }
+    }
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--slider-fill-color);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: linear-gradient(
+        var(--slider-direction),
+        var(--slider-fill-color) var(--slider-progress),
+        var(--slider-track-color) var(--slider-progress)
+      );
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      margin-block-start: calc(
+        (var(--slider-track-size) - var(--slider-thumb-size)) / 2
+      );
+      border: 2px solid var(--slider-fill-color);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+    }
+    input[type="range"]::-moz-range-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-track-color);
+    }
+    input[type="range"]::-moz-range-progress {
+      block-size: var(--slider-track-size);
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-fill-color);
+    }
+    input[type="range"]::-moz-range-thumb {
+      box-sizing: border-box;
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      border: 2px solid var(--slider-fill-color);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
     }
     .actions {
       display: flex;
@@ -89,9 +185,9 @@
         <label for="typingDelayMs">Typing Speed (Delay per Character)</label>
         <div class="desc">0ms = turbo (instant), 10–25ms = balanced, 50ms+ = safe for high latency.</div>
       </div>
-      <div>
-        <input type="range" id="typingDelayMs" min="0" max="100" step="1" />
-        <span id="delayLabel" style="font-weight:600; margin-left:8px;">25 ms</span>
+      <div class="range-group">
+        <input type="range" id="typingDelayMs" min="0" max="100" step="1" value="25" />
+        <span id="delayLabel">25 ms</span>
       </div>
     </div>
 

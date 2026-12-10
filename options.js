@@ -9,6 +9,15 @@ const quickFire = document.getElementById("quickFire");
 const quickFireCountdownSec = document.getElementById("quickFireCountdownSec");
 const status = document.getElementById("status");
 
+function syncSliderUI() {
+  const val = typingDelayMs.value;
+  delayLabel.textContent = `${val} ms`;
+  typingDelayMs.setAttribute("aria-valuetext", `${val} milliseconds`);
+  typingDelayMs.style.setProperty("--attr-min", typingDelayMs.min || 0);
+  typingDelayMs.style.setProperty("--attr-max", typingDelayMs.max || 100);
+  typingDelayMs.style.setProperty("--control-value", val);
+}
+
 async function load() {
   const settings = await api.storage.sync.get({
     typingDelayMs: 25,
@@ -20,7 +29,7 @@ async function load() {
   });
 
   typingDelayMs.value = settings.typingDelayMs;
-  delayLabel.textContent = `${settings.typingDelayMs} ms`;
+  syncSliderUI();
   keyboardLayout.value = settings.keyboardLayout;
   newlineMode.value = settings.newlineMode;
   autoShowPanel.checked = settings.autoShowPanel;
@@ -28,9 +37,7 @@ async function load() {
   quickFireCountdownSec.value = settings.quickFireCountdownSec;
 }
 
-typingDelayMs.addEventListener("input", () => {
-  delayLabel.textContent = `${typingDelayMs.value} ms`;
-});
+typingDelayMs.addEventListener("input", syncSliderUI);
 
 document.getElementById("btnAutoDetect").addEventListener("click", async () => {
   const detected = await window.BastionKeymap.detectSystemLayout();
