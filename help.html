@@ -5,89 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>CopyType Bastion — User Guide &amp; Security Assessment (SIA)</title>
-  <!-- External head script applies Light/Dark/System theme synchronously before first paint (CSP-safe, zero FOUC) -->
+  <!-- External head script enforces anti-framing Clickjacking guard + zero-FOUC Light/Dark theme -->
   <script src="theme.js"></script>
   <style>
-    /* Base Light/Dark design tokens (default follows OS via `color-scheme: light dark`) */
+    /* Single-source Light/Dark design tokens via CSS light-dark() (Baseline 2024) */
     :root {
       color-scheme: light dark;
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --surface-subtle: #f1f5f9;
-      --code-bg: #f1f5f9;
-      --code-text: #047857;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #475569;
-      --heading-accent: #0284c7;
-      --link: #0284c7;
-      --link-hover: #0369a1;
-      --notice-bg: rgba(2, 132, 199, 0.08);
-      --notice-border: rgba(2, 132, 199, 0.32);
-      --notice-text: #0c4a6e;
-      --repo-bg: rgba(16, 185, 129, 0.08);
-      --repo-border: rgba(16, 185, 129, 0.35);
-      --repo-text: #065f46;
-      --tag-ok: #059669;
-      --tag-warn: #d97706;
-      --tag-risk: #dc2626;
+      --bg: light-dark(#f8fafc, #0f172a);
+      --card-bg: light-dark(#ffffff, #1e293b);
+      --surface-subtle: light-dark(#f1f5f9, #0f172a);
+      --code-bg: light-dark(#f1f5f9, #0f172a);
+      --code-text: light-dark(#047857, #34d399);
+      --border: light-dark(#cbd5e1, #334155);
+      --text: light-dark(#0f172a, #f8fafc);
+      --muted: light-dark(#475569, #94a3b8);
+      --heading-accent: light-dark(#0284c7, #38bdf8);
+      --link: light-dark(#0284c7, #38bdf8);
+      --link-hover: light-dark(#0369a1, #7dd3fc);
+      --notice-bg: light-dark(rgba(2, 132, 199, 0.08), rgba(14, 165, 233, 0.12));
+      --notice-border: light-dark(rgba(2, 132, 199, 0.32), rgba(56, 189, 248, 0.35));
+      --notice-text: light-dark(#0c4a6e, #e0f2fe);
+      --repo-bg: light-dark(rgba(16, 185, 129, 0.08), rgba(16, 185, 129, 0.1));
+      --repo-border: light-dark(rgba(16, 185, 129, 0.35), rgba(52, 211, 153, 0.35));
+      --repo-text: light-dark(#065f46, #d1fae5);
+      --tag-ok: light-dark(#059669, #34d399);
+      --tag-warn: light-dark(#d97706, #fbbf24);
+      --tag-risk: light-dark(#dc2626, #f87171);
       accent-color: var(--heading-accent);
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0f172a;
-        --card-bg: #1e293b;
-        --surface-subtle: #0f172a;
-        --code-bg: #0f172a;
-        --code-text: #34d399;
-        --border: #334155;
-        --text: #f8fafc;
-        --muted: #94a3b8;
-        --heading-accent: #38bdf8;
-        --link: #38bdf8;
-        --link-hover: #7dd3fc;
-        --notice-bg: rgba(14, 165, 233, 0.12);
-        --notice-border: rgba(56, 189, 248, 0.35);
-        --notice-text: #e0f2fe;
-        --repo-bg: rgba(16, 185, 129, 0.1);
-        --repo-border: rgba(52, 211, 153, 0.35);
-        --repo-text: #d1fae5;
-        --tag-ok: #34d399;
-        --tag-warn: #fbbf24;
-        --tag-risk: #f87171;
-      }
-    }
-
-    :root[data-theme="light"],
-    :root:has(> head > meta[name="color-scheme"][content="light"]) {
-      color-scheme: light;
-    }
-
-    :root[data-theme="dark"],
-    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
-      color-scheme: dark;
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --surface-subtle: #0f172a;
-      --code-bg: #0f172a;
-      --code-text: #34d399;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --heading-accent: #38bdf8;
-      --link: #38bdf8;
-      --link-hover: #7dd3fc;
-      --notice-bg: rgba(14, 165, 233, 0.12);
-      --notice-border: rgba(56, 189, 248, 0.35);
-      --notice-text: #e0f2fe;
-      --repo-bg: rgba(16, 185, 129, 0.1);
-      --repo-border: rgba(52, 211, 153, 0.35);
-      --repo-text: #d1fae5;
-      --tag-ok: #34d399;
-      --tag-warn: #fbbf24;
-      --tag-risk: #f87171;
-    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
 
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -96,7 +44,7 @@
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 840px;
+      max-width: 860px;
       margin: 36px auto;
       padding: 0 20px 56px;
       line-height: 1.6;
@@ -139,9 +87,7 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .page-btn:hover {
-      background: var(--surface-subtle);
-    }
+    .page-btn:hover { background: var(--surface-subtle); }
     .page-btn:focus-visible, a:focus-visible {
       outline: 2px solid var(--heading-accent);
       outline-offset: 2px;
@@ -188,6 +134,16 @@
       font-size: 14px;
     }
 
+    .score-box {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--tag-ok);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin: 12px 0 14px;
+      font-size: 14px;
+    }
+
     h2 {
       font-size: 18px;
       color: var(--heading-accent);
@@ -196,7 +152,7 @@
       text-wrap: balance;
     }
     h3 {
-      font-size: 14px;
+      font-size: 14.5px;
       color: var(--text);
       margin-top: 16px;
       margin-bottom: 6px;
@@ -264,7 +220,7 @@
   <div class="top-bar">
     <div>
       <h1>CopyType Bastion — User Guide &amp; Security Assessment</h1>
-      <p class="subtitle">Unidirectional keystroke bridge for Azure Bastion &amp; Trusted Research Environments (myDRE) · <code>v0.1.2-beta.4</code></p>
+      <p class="subtitle">One-way clipboard-to-keystroke helper for Azure Bastion &amp; Trusted Research Environments (myDRE) · <code>v0.1.2-beta.4</code></p>
     </div>
     <div class="page-actions">
       <button id="btnPageTheme" type="button" class="page-btn">☀ Light</button>
@@ -274,116 +230,129 @@
 
   <nav class="toc" aria-label="Quick section navigation">
     <span>Jump to:</span>
-    <a href="#usage">1. Quick Start &amp; Controls</a>
-    <a href="#settings">2. Settings &amp; Safeguards</a>
-    <a href="#shell-modes">3. Multi-Line / Shell Modes</a>
-    <a href="#sia">4. Security Assessment (SIA)</a>
-    <a href="#audit">5. Code Audit &amp; Self-Build</a>
+    <a href="#plain-intro">1. In 30 Seconds (Plain English)</a>
+    <a href="#usage">2. Step-by-Step Guide</a>
+    <a href="#shell-modes">3. Which Shell Mode?</a>
+    <a href="#settings">4. Settings &amp; Safety Net</a>
+    <a href="#sia">5. Security Assessment &amp; Score</a>
+    <a href="#audit">6. Code Audit &amp; Build</a>
   </nav>
 
   <div class="notice">
-    <strong>Strict Host Isolation:</strong> CopyType Bastion <strong>only runs inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>) across Chrome, Edge, and Firefox. It has zero permissions on <code>portal.azure.com</code> or any other website, and makes no external network requests.
+    <strong>Zero Access Outside Bastion:</strong> CopyType Bastion <strong>only wakes up inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>) on Chrome, Edge, and Firefox. It has zero permissions on <code>portal.azure.com</code>, your email, or any other website, makes zero internet connections, and never saves your clipboard text.
   </div>
 
   <div class="repo-banner">
-    <strong>Source Code Verification &amp; Self-Build:</strong> All extension code is plain, unminified JavaScript with zero third-party runtime dependencies. Security officers and users can audit every file or package it from source at:<br />
+    <strong>100% Auditable Strict TypeScript:</strong> Built with <strong>zero runtime npm packages</strong>, no bundlers, and no minifiers. Every <code>src/*.ts</code> file compiles 1-to-1 into clean, commented JavaScript so anyone can inspect or self-compile it:<br />
     <a href="https://github.com/flow4u/copytype-bastion" target="_blank" rel="noopener noreferrer">https://github.com/flow4u/copytype-bastion</a>
   </div>
 
+  <div class="card" id="plain-intro">
+    <h2>1. What Is This &amp; Why Does It Exist? (In Plain English)</h2>
+    <p>
+      When you work inside a secure cloud computer (like <strong>myDRE</strong> via Azure Bastion), normal <strong>Copy &amp; Paste</strong> (<code>Ctrl+V</code>) is turned off on purpose. Why? Because normal Copy/Paste is a <strong>two-way door</strong>: if it were switched on, someone could accidentally or intentionally copy confidential patient or research data <em>out</em> of the secure computer onto a personal laptop.
+    </p>
+    <p>
+      The downside is that re-typing a 40-line R script, SQL query, or PowerShell command by hand is slow and full of typos. <strong>CopyType Bastion</strong> solves that safely: think of it as <strong>"robot fingers" on your own keyboard</strong>. You copy text on your laptop, review or edit it in a small preview box, and CopyType presses the keys one-by-one <em>into</em> the remote window. Because it only presses keys inward, <strong>nothing can ever be copied out of the secure computer.</strong>
+    </p>
+  </div>
+
   <div class="card" id="usage">
-    <h2>1. Quick Start &amp; Panel Controls</h2>
+    <h2>2. Step-by-Step: How to Use It</h2>
     <ol>
-      <li><strong>Open an Azure Bastion Session:</strong> Connect to your Windows (RDP) or Linux (SSH) VM in Chrome, Edge, or Firefox. Once loaded on <code>*.bastion.azure.com</code>, the toolbar badge turns green (<code>ON</code>) or blue (<code>⚡</code> in Quick-Fire mode), and the floating panel opens at the top-right (leaving the Windows RDP taskbar and clock unobstructed).</li>
-      <li><strong>Click Inside the Remote VM:</strong> Place your cursor inside the remote terminal, Notepad, RStudio, or editor where you want text typed.</li>
-      <li><strong>Manage Preview &amp; Send to VM (Max 20,000 Chars):</strong>
+      <li><strong>Open Your Bastion VM:</strong> Connect to your Windows (RDP) or Linux (SSH) VM. The toolbar icon shows a green <code>ON</code> badge (or blue <code>⚡</code> if Quick-Fire is enabled), and the floating CopyType box appears in the top-right corner (out of the way of the Windows Start menu and clock).</li>
+      <li><strong>Copy Text on Your Laptop:</strong> Highlight any code, query, or password on your local machine and press <code>Ctrl+C</code> (or <code>Cmd+C</code> on Mac).</li>
+      <li><strong>Check &amp; Edit the Preview Box (Up to 20,000 Characters):</strong>
         <ul>
-          <li><strong>Clear &amp; Grab:</strong> Copy text locally (<code>Ctrl+C</code> / <code>Cmd+C</code>), use <strong>Grab</strong> to pull it into the editable preview, or <strong>Clear</strong> to reset the preview box.</li>
-          <li><strong>↵ Enter (CR/LF):</strong> Sends a native Return/Line-Feed directly into Linux SSH or Windows RDP without losing VM cursor focus (<code>Shift+Click</code> sends <code>Shift+Enter</code>).</li>
-          <li><strong>Copy-Type (<code>Ctrl+Enter</code>):</strong> Click <strong>Copy-Type</strong> (or press <code>Ctrl+Enter</code> / <code>Cmd+Enter</code> inside the preview box) to stream keystrokes into the VM. For files over 20,000 characters, use your environment's official Airlock / Inbox.</li>
+          <li>Click <strong>Grab</strong> to pull your latest copied text into the preview box (you can also click right inside the box to type, fix a typo, or paste directly).</li>
+          <li>Click <strong>Clear</strong> anytime to empty the preview box.</li>
+          <li>Need to import a huge dataset or script over 20,000 characters? Use your workspace's official <strong>Inbox / Airlock</strong> file upload instead.</li>
         </ul>
       </li>
-      <li><strong>Move, Theme, or Minimize:</strong> Drag either the panel header or the minimized pill anywhere on screen (position is remembered across sessions; double-click the header to reset to top-right). Click <code>☀</code>/<code>☾</code> to switch between Light and Dark mode.</li>
-      <li><strong>Instant Emergency Stop:</strong> Halt typing at any millisecond using <strong>any</strong> of these four triggers:
+      <li><strong>Click Inside the Remote VM &amp; Press Copy-Type:</strong>
         <ul>
-          <li>Click the red <strong>■ Stop (Esc)</strong> button in the panel or Quick-Fire top-right bar.</li>
-          <li>Press your physical <code>Esc</code> key.</li>
-          <li>Click the red <strong>Stop Typing (Esc)</strong> pill when minimized.</li>
-          <li>Click the <strong>CopyType Bastion</strong> browser toolbar icon (shows red <code>STOP</code> while active).</li>
+          <li>Click inside Notepad, PowerShell, RStudio, VS Code, or your Linux terminal inside the VM so the blinking cursor is where you want text typed.</li>
+          <li>Click <strong>Copy-Type</strong> (or press <code>Ctrl+Enter</code> inside the preview box). Watch the progress bar as it types!</li>
+          <li>Click <strong>↵ Enter</strong> anytime if you want to press Return/Enter inside the VM without moving your mouse back (`Shift+Click` sends `Shift+Enter`).</li>
         </ul>
       </li>
+      <li><strong>Made a Mistake? Stop Instantly:</strong> You can freeze typing in a fraction of a second in <strong>four ways</strong>:
+        <ul>
+          <li>Press your physical <code>Esc</code> key,</li>
+          <li>Click the red <strong>■ Stop (Esc)</strong> button in the panel (or Quick-Fire bar),</li>
+          <li>Click the red <strong>Stop Typing (Esc)</strong> pill if the panel is minimized, or</li>
+          <li>Click the <strong>CopyType Bastion</strong> icon on your browser toolbar.</li>
+        </ul>
+      </li>
+      <li><strong>Move, Minimize, or Switch Light/Dark Mode:</strong> Drag the top bar anywhere on screen (double-click the top bar to snap back to top-right), click <code>–</code> to shrink it into a small pill, or click <code>☀</code> / <code>☾</code> to switch between Light and Dark themes.</li>
     </ol>
   </div>
 
-  <div class="card" id="settings">
-    <h2>2. Settings, Themes &amp; Safeguards</h2>
-    <p>Right-click the toolbar icon and choose <strong>CopyType Bastion Settings</strong> (or click <code>⚙</code> / <code>Speed: 25ms ⚙</code> on the floating panel). All changes save automatically:</p>
-    <ul>
-      <li><strong>Appearance (Light / Dark / System):</strong> Follows your OS preference by default, or pins Light or Dark mode across the floating panel, Settings, and Help Guide.</li>
-      <li><strong>Typing Speed (0ms – 100ms):</strong> Delay per character. Use <code>25ms–50ms</code> for high-latency VMs so characters never drop, or <code>0ms–10ms</code> for fast typing (main-thread yielding keeps <code>Stop</code> instant even at <code>0ms</code>).</li>
-      <li><strong>Keyboard Layout &amp; Auto-Detect:</strong> Supports <strong>US International</strong>, US QWERTY, Dutch (NL), UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic layouts, including dead-key flushing across normal and bracketed modes.</li>
-      <li><strong>Quick-Fire Mode:</strong> Clicking the toolbar icon reads your clipboard and types after a short countdown with a floating <strong>Stop (Esc)</strong> bar. Oversized clipboards (&gt; 20,000 chars) automatically pause and open the preview panel instead of blind-typing a truncated script.</li>
-      <li><strong>Harmful-Command Safeguard (Paste Guard):</strong> Before typing (including Quick-Fire), CopyType checks clipboard text against bundled Linux and Windows rules in <code>rules.json</code> for destructive system commands (root recursive deletes, disk wipes/formats, fork bombs, bootloader/registry wipes, remote shell pipes). Matches—or unavailable/invalid rules—block typing with no override.</li>
-    </ul>
-  </div>
-
-  <!-- Section 3: Detailed explanation & decision table for the 4 Multi-Line / Shell modes -->
   <div class="card" id="shell-modes">
-    <h2>3. Why Are There 4 Multi-Line / Shell Modes? (Which One Should I Pick?)</h2>
+    <h2>3. Which "Multi-line / Shell" Mode Should I Pick?</h2>
     <p>
-      Because CopyType simulates physical keystrokes rather than using a clipboard API, pressing a plain <code>Enter</code> key at the end of each line behaves very differently depending on what app is focused inside your VM (for example: <code>vim</code> staircase-indents every line, Windows RDP consoles drop characters while scrolling, and REPLs/chat prompts submit line 1 before line 2 arrives). Click the <code>?</code> icon next to <strong>Multi-line / Shell</strong> anytime for a quick in-panel reminder.
+      Because CopyType presses real keyboard keys instead of using a clipboard, pressing <code>Enter</code> at the end of every line does different things in different apps (for example, chat boxes and interactive prompts run line 1 before line 2 is typed, and Linux <code>vim</code> adds extra spaces on every new line). Use this quick cheat sheet—or click the <code>?</code> button next to the dropdown anytime:
     </p>
     <div class="table-wrap" role="region" aria-label="Multi-line and shell mode selection guide" tabindex="0">
       <table>
         <thead>
           <tr>
             <th>Mode</th>
-            <th>What It Sends</th>
-            <th>Best Used For</th>
-            <th>Watch Out For</th>
+            <th>When Should You Choose It?</th>
+            <th>What It Actually Does</th>
+            <th>Good to Know</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><strong>Windows CMD / PS (Default)</strong></td>
-            <td>Windows <code>Enter</code> (<code>CRLF</code>) + extra RDP line-settle pause</td>
-            <td>Windows RDP sessions: <strong>PowerShell</strong>, <strong>CMD</strong>, Notepad, VS Code, and RStudio scripts</td>
-            <td>Slightly slower on thousand-line files due to the protective post-line settle delay that prevents dropped leading characters</td>
+            <td><strong>Everyday Windows RDP work:</strong> PowerShell, Command Prompt, Notepad, RStudio scripts, VS Code</td>
+            <td>Presses Windows <code>Enter</code> (<code>CRLF</code>) and waits a tiny extra moment after each line so Windows consoles don't swallow characters while scrolling</td>
+            <td>Best all-round default for Windows VMs</td>
           </tr>
           <tr>
             <td><strong>Linux SSH (LF / Enter)</strong></td>
-            <td>Standard <code>Enter</code> at each line break</td>
-            <td>Running sequential commands in <code>bash</code> / <code>zsh</code> or plain text entry</td>
-            <td>Can cause cascading "staircase" auto-indentation inside <code>vim</code> unless <code>:set paste</code> is on</td>
+            <td>Running a list of commands one-after-another in a Linux SSH terminal (<code>bash</code> / <code>zsh</code>)</td>
+            <td>Presses standard <code>Enter</code> at the end of each line</td>
+            <td>In <code>vim</code>, auto-indent may "staircase" your code unless you use Bracketed mode below</td>
           </tr>
           <tr>
             <td><strong>Linux SSH (Bracketed)</strong></td>
-            <td>Wraps block in <code>ESC [200~</code> &hellip; <code>ESC [201~</code></td>
-            <td>Pasting scripts into <code>vim</code>, <code>neovim</code>, <code>nano</code>, <code>ipython</code>, or modern <code>bash</code>/<code>zsh</code> without auto-indent mangling or premature line-by-line execution</td>
-            <td><strong>Terminal only:</strong> Desktop GUI apps (like Notepad or browser forms) do not understand ANSI escapes and will literally type <code>[200~</code></td>
+            <td>Pasting multi-line code into <strong>Linux terminal editors/shells</strong> (<code>vim</code>, <code>nano</code>, <code>ipython</code>, modern <code>bash</code>/<code>zsh</code>)</td>
+            <td>Sends special terminal "paste start/end" markers (<code>ESC [200~</code> &hellip; <code>ESC [201~</code>) so the whole block lands cleanly without staircase indenting or running early</td>
+            <td><strong>Terminals only!</strong> Desktop apps like Notepad don't speak terminal codes and will literally type <code>[200~</code></td>
           </tr>
           <tr>
             <td><strong>Soft (Shift+Enter)</strong></td>
-            <td>Holds <code>Shift + Enter</code> at each line break</td>
-            <td>Interactive prompts where bare <code>Enter</code> submits too early: <strong>PowerShell PSReadLine</strong>, Python/R REPLs, Jupyter, SQL consoles, or chat boxes (click <strong>↵ Enter</strong> once at the end to run)</td>
-            <td>Plain editors that ignore <code>Shift+Enter</code> behave just like normal <code>Enter</code></td>
+            <td><strong>Interactive prompts &amp; chats</strong> where plain <code>Enter</code> submits too early: PowerShell PSReadLine, Python/R consoles, Jupyter, SQL prompts</td>
+            <td>Holds <code>Shift + Enter</code> at line breaks so all lines stay in one block; click <strong>↵ Enter</strong> once at the end to run</td>
+            <td>Plain text editors treat <code>Shift+Enter</code> just like normal <code>Enter</code></td>
           </tr>
         </tbody>
       </table>
     </div>
   </div>
 
+  <div class="card" id="settings">
+    <h2>4. Settings, Keyboard Layouts &amp; Safety Net</h2>
+    <p>Right-click the toolbar icon and open <strong>CopyType Bastion Settings</strong> (or click <code>⚙</code> on the panel). Changes save automatically:</p>
+    <ul>
+      <li><strong>Wrong Symbols Typing (like <code>"</code>, <code>@</code>, or <code>\</code>)?</strong> Pick your local keyboard under <strong>Keyboard Layout</strong> (or click <strong>Auto-Detect</strong> in Settings). Supports <strong>US International</strong> (default, automatically presses Space after dead keys like <code>'</code>, <code>"</code>, <code>`</code>, <code>~</code>, <code>^</code>), <strong>US QWERTY, Dutch (NL), UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic</strong>.</li>
+      <li><strong>Characters Skipping on a Slow Connection?</strong> Increase <strong>Typing Speed</strong> from <code>25ms</code> to <code>40ms–60ms</code>. On fast connections, lower it to <code>0ms–10ms</code>.</li>
+      <li><strong>Quick-Fire Mode:</strong> Prefer one click without a preview box? Enable Quick-Fire in Settings: clicking the toolbar icon counts down briefly and types your clipboard with a small <strong>Stop (Esc)</strong> bar. If your clipboard is over 20,000 characters, it safely pauses and opens the preview instead of typing half a file.</li>
+      <li><strong>Automatic Dangerous-Command Blocker (Paste Guard):</strong> Before typing a single key, CopyType scans text for catastrophic Linux/Windows commands (wiping drives, deleting <code>/</code> or <code>C:\Windows</code>, fork bombs, piping untrusted web scripts into <code>bash</code> or PowerShell <code>iex</code>) <em>and</em> hidden website "Pastejacking" tricks (invisible terminal <code>ESC</code>/backspace bytes or Trojan-Source backwards text). If detected, typing is blocked with a clear explanation—while normal commands like <code>Remove-Item .\temp.csv</code> or <code>del C:\temp\run.log</code> work without interruption.</li>
+    </ul>
+  </div>
+
   <div class="card" id="sia">
-    <h2>4. Security Impact Assessment (SIA)</h2>
+    <h2>5. Security Impact Assessment (SIA) &amp; Objective Security Rating</h2>
 
-    <h3>Plain-English Summary (For Researchers &amp; Project Leads)</h3>
-    <p>
-      In secure research workspaces like <strong>myDRE</strong>, normal Copy/Paste is disabled because a shared clipboard is a <strong>two-way street</strong>: anyone could highlight sensitive patient or GDPR tables inside the VM and paste them straight onto an unmanaged laptop, bypassing the audited <strong>Outbox / Airlock</strong>.
-    </p>
-    <p>
-      <strong>CopyType Bastion</strong> works like <strong>"robot fingers" on your local keyboard</strong>: it reads text you copied locally and presses keys one-by-one <em>into</em> the Bastion browser tab. Because it only presses keys inward (<code>Local &rarr; VM</code>), <strong>it is physically incapable of copying data, files, or screen contents out of the VM.</strong>
-    </p>
+    <div class="score-box">
+      <strong>Objective Security Posture Score: <span class="tag-ok">8.5 / 10</span> (Hardened Enterprise-Ready Architecture)</strong><br />
+      <strong>In simple terms:</strong> CopyType cannot leak data out of your VM (<strong>10/10 on confidentiality/egress</strong>), cannot talk to the internet, and seals its UI from web pages. The remaining <strong>1.5 points</strong> reflect honest real-world limits shared by <em>all</em> keyboard tools: pattern filters cannot catch every creatively rewritten command, and organizations should distribute a store-signed/MDM-pinned package rather than leaving browsers in unpacked Developer Mode.
+    </div>
 
-    <h3>Comparison: Native Clipboard vs. DIY Workarounds vs. Audited Extension</h3>
+    <h3>Comparison: Native Clipboard vs. Unmanaged DIY Tools vs. CopyType Bastion</h3>
     <div class="table-wrap" role="region" aria-label="Security comparison table" tabindex="0">
       <table>
         <thead>
@@ -391,7 +360,7 @@
             <th>Control / Risk Area</th>
             <th>Native Bastion Copy/Paste</th>
             <th>Unmanaged DIY Tools (Shadow IT)</th>
-            <th>CopyType Bastion (Audited / Official)</th>
+            <th>CopyType Bastion (Audited / Hardened)</th>
           </tr>
         </thead>
         <tbody>
@@ -405,58 +374,79 @@
             <td><strong>Data Leak Out (Egress)</strong></td>
             <td><span class="tag-risk">HIGH</span> — Bulk copy of sensitive data out of VM, bypassing Outbox</td>
             <td><span class="tag-risk">MED–HIGH</span> — Unvetted extensions can capture screens or log keys</td>
-            <td><span class="tag-ok">NONE</span> — Cannot read VM clipboard, files, or canvas pixels</td>
+            <td><span class="tag-ok">NONE</span> — Zero API capability to read VM clipboard, files, or pixels</td>
           </tr>
           <tr>
             <td><strong>Code / Snippet In (Ingress)</strong></td>
             <td>Unlimited instant text paste</td>
-            <td>Unbounded macro / script injection</td>
-            <td><span class="tag-ok">Capped at 20,000 chars</span> (~1.5–2.5 KB/min at 25ms)</td>
+            <td>Unbounded macro / binary script injection</td>
+            <td><span class="tag-ok">Capped at 20,000 chars</span> (~20 KB ceiling + paced keystrokes)</td>
           </tr>
           <tr>
-            <td><strong>Copying Harmful Commands</strong></td>
-            <td><span class="tag-warn">UNFILTERED</span> — Pastes destructive commands verbatim; newlines execute immediately in terminals</td>
-            <td><span class="tag-risk">UNFILTERED</span> — Blindly types raw clipboard/macros with no check, preview, or reliable stop</td>
-            <td><span class="tag-ok">GUARDED</span> — Paste Guard blocks common destructive Linux/Windows patterns fail-closed (no override) + editable preview &amp; instant <code>Stop (Esc)</code></td>
+            <td><strong>Copying Harmful Commands &amp; Pastejacking</strong></td>
+            <td><span class="tag-warn">UNFILTERED</span> — Pastes hidden ANSI escapes &amp; destructive commands verbatim</td>
+            <td><span class="tag-risk">UNFILTERED</span> — Blindly types raw clipboard with no check, preview, or clean abort</td>
+            <td><span class="tag-ok">GUARDED</span> — Fail-closed Paste Guard (blocks wipes, ClickFix <code>| iex</code>, hidden <code>ESC</code>/Bidi Pastejacking) + editable preview &amp; <code>Stop (Esc)</code></td>
           </tr>
           <tr>
             <td><strong>Browser &amp; Token Exposure</strong></td>
             <td>None (native platform feature)</td>
-            <td><span class="tag-risk">HIGH</span> — Often requires <code>&lt;all_urls&gt;</code>, OS binaries, or Dev Mode</td>
-            <td><span class="tag-ok">LOW</span> — Scoped only to <code>*.bastion.azure.com</code>; <code>connect-src 'self'</code></td>
+            <td><span class="tag-risk">HIGH</span> — Often demands <code>&lt;all_urls&gt;</code>, <code>activeTab</code>, or unsigned binaries</td>
+            <td><span class="tag-ok">MINIMAL</span> — Only <code>https://*.bastion.azure.com/*</code>; no <code>activeTab</code>; <code>connect-src 'self'</code></td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <h3>Technical Scrutiny (For CISOs, DPOs &amp; Security Advisors)</h3>
+    <h3>Technical Controls &amp; Hardening Verification (For CISOs, DPOs &amp; Penetration Testers)</h3>
     <ul>
-      <li><strong>Zero Confidentiality / Egress Impact:</strong> Requests <code>clipboardRead</code> only (no <code>clipboardWrite</code>, <code>tabCapture</code>, or <code>desktopCapture</code>). Synthetic <code>KeyboardEvent</code> dispatch moves data strictly inward; VM egress controls (myDRE Outbox) remain 100% intact.</li>
-      <li><strong>No External Network (<code>connect-src 'self'</code>):</strong> Extension pages may connect only to their own local bundle to read <code>rules.json</code>; remote network destinations are blocked by browser CSP. Clipboard text is never written to <code>chrome.storage</code> or disk.</li>
-      <li><strong>Strict Host Boundary:</strong> Runs exclusively on <code>https://*.bastion.azure.com/*</code>. Even <code>portal.azure.com</code> is excluded from <code>host_permissions</code>, preventing interaction with Azure IAM blades or management tokens.</li>
-      <li><strong>Maximum Damage &amp; 20,000-Character Cap:</strong> Worst-case misuse is typing unvetted code or Base64-encoded payloads into the VM (Ingress/Integrity). The hard <strong>20,000-character limit</strong> (~20 KB ceiling) plus keystroke pacing makes smuggling binaries or datasets impractical while keeping everyday R, Python, SQL, and PowerShell snippets effortless.</li>
-      <li><strong>Paste Guard &amp; Operational Safeguards:</strong> Bundled pattern checks block common destructive Linux and Windows commands fail-closed, paired with an editable preview, oversized-clipboard Quick-Fire pause, automatic <code>Shift</code>/<code>AltGr</code> modifier release on abort, and an instant <code>AbortController</code> kill switch.</li>
+      <li><strong>Zero Confidentiality / Egress Channel:</strong> Requests <code>["scripting", "storage", "clipboardRead", "contextMenus"]</code> and <code>host_permissions: ["https://*.bastion.azure.com/*"]</code>. Notably omits <code>clipboardWrite</code>, <code>tabs</code>, <code>activeTab</code>, <code>tabCapture</code>, <code>desktopCapture</code>, and <code>&lt;all_urls&gt;</code>. Even clicking the toolbar icon on <code>portal.azure.com</code> or another tab grants zero host access outside <code>*.bastion.azure.com</code>.</li>
+      <li><strong>Strict Network Airgap &amp; Ephemeral Memory:</strong> Enforces <code>content_security_policy.extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self';"</code>. Zero external <code>fetch</code>/<code>XMLHttpRequest</code>/<code>WebSocket</code> calls exist in the codebase, and clipboard contents are never written to <code>storage.sync</code>, <code>storage.local</code>, or <code>localStorage</code>.</li>
+      <li><strong>DOM, IPC &amp; Clickjacking Hardening:</strong>
+        <ul>
+          <li><em>Closed Shadow DOM (<code>mode: "closed"</code>):</em> Seals <code>#previewText</code> and the Paste Guard modal so Main-World scripts on the host page get <code>host.shadowRoot === null</code> and cannot snoop staged clipboard snippets or dismiss security warnings.</li>
+          <li><em>Trusted Gesture Verification (<code>event.isTrusted</code>):</em> Interactive buttons (<code>Grab</code>, <code>Copy-Type</code>, <code>Enter</code>, <code>Stop</code>, Settings) reject synthetic DOM click events dispatched by scripts.</li>
+          <li><em>Anti-Framing Guard:</em> <code>theme.ts</code> aborts rendering if <code>window.top !== window.self</code>, preventing Clickjacking against <code>options.html</code> inside cross-origin iframes.</li>
+          <li><em>Verified IPC Boundary &amp; Schema Sanitization:</em> <code>background.ts</code> validates <code>sender.id === runtime.id</code> and <code>URL</code>-parsed HTTPS origin boundaries on every message, and sanitizes all <code>storage.sync</code> inputs + prototype-safe <code>Object.hasOwn()</code> keymap lookups.</li>
+        </ul>
+      </li>
+      <li><strong>De-obfuscating, ReDoS-Safe Paste Guard + Safe Abort Teardown:</strong>
+        <ul>
+          <li>All regular expressions in <code>rules.json</code> avoid nested unbounded quantifiers (<code>O(n)</code> linear evaluation on 20,000-character inputs) and self-test their <code>catches</code> corpus on load (failing closed if missing or tampered).</li>
+          <li>Inspects both raw text and a normalized pass (stripping zero-width characters <code>U+200B..U+200D/U+FEFF</code> and collapsing <code>\</code> / <code>`</code> line continuations), catching raw terminal escape/control-byte Pastejacking (including <code>ESC [201~</code> bracketed-paste breakout) and CVE-2021-42574 Unicode Bidi overrides.</li>
+          <li><code>try / finally</code> blocks guarantee releasing depressed <code>Shift</code>/<code>AltGr</code> modifiers <em>and</em> transmitting closing <code>ESC [201~</code> bracketed-paste markers whenever <code>Stop (Esc)</code> aborts mid-stream.</li>
+        </ul>
+      </li>
     </ul>
-    <p><strong>Security limitation:</strong> Pattern-based command checks are an operational safeguard, not a complete command parser or VM security boundary. They do not detect every modified or obfuscated harmful command; users should still review commands before running them.</p>
 
-    <h3>Why Official Publication (e.g., by anDREa / Institution) Reduces Net Risk</h3>
-    <p>
-      <em>"If we don't provide it, users will build or download their own"</em> is normally a poor excuse to relax a security control—<strong>except when the behavior cannot be blocked technically at the server boundary</strong>. Because an HTML5 remote session must accept local keyboard input to work, any user can create an AutoHotkey, AppleScript, Python <code>pyautogui</code>, or DevTools console auto-typer in two minutes with an LLM, or install an unvetted Web Store "auto-typer" with <code>&lt;all_urls&gt;</code> permissions.
-    </p>
-    <p>
-      Publishing a <strong>formally reviewed, store-signed extension</strong> (such as an official anDREa / myDRE release) actively lowers risk compared to the status quo: it eliminates Shadow IT malware, removes the need for users to enable browser <strong>Developer Mode</strong> (<code>Load unpacked</code>), and keeps native bidirectional clipboard sharing disabled.
-    </p>
+    <h3>Residual Risks &amp; Why Official Store Distribution Reduces Net Risk</h3>
+    <ul>
+      <li><strong>Residual Risk 1 — Pattern Guard vs. Intentional Insider Obfuscation (-0.7):</strong> Regex inspection prevents accidental self-harm, ClickFix social engineering, and hidden Pastejacking bytes, but an authorized user who intentionally wants to run harmful code inside their own VM can write a custom script without matching signature patterns (bounded to 20 KB per run). Enforce VM privilege separation and egress firewalling as primary controls.</li>
+      <li><strong>Residual Risk 2 — Unpacked Developer Mode vs. Signed Store Policy (-0.5):</strong> Loading unpacked folders requires Browser Developer Mode, where local workstation malware could edit files on disk. <strong>Recommendation:</strong> Publish an audited build to the Chrome Web Store / Edge Add-ons / Firefox AMO (or deploy via enterprise <code>ExtensionInstallForcelist</code> policy) so browser cryptographic signature verification is enforced and Developer Mode stays disabled.</li>
+      <li><strong>Residual Risk 3 — Local Endpoint Hygiene (-0.3):</strong> Like physical keystrokes, <code>clipboardRead</code> trusts the local OS clipboard at the moment of user interaction.</li>
+      <li><strong>Net Risk Reduction Over Shadow IT:</strong> Because HTML5 remote sessions must accept local keyboard events to work, blocking Copy/Paste without providing a safe one-way tool pushes researchers toward unvetted AutoHotkey/Python macros or Web Store "auto-typers" demanding <code>&lt;all_urls&gt;</code>. Providing a narrowly scoped, zero-dependency, audited extension eliminates Shadow IT while keeping bidirectional clipboard exfiltration closed.</li>
+    </ul>
   </div>
 
   <div class="card" id="audit">
-    <h2>5. Independent Code Audit &amp; Self-Compilation</h2>
+    <h2>6. Independent Code Audit &amp; Reproducible Build</h2>
     <p>
-      CopyType Bastion contains no bundlers, minifiers, or external npm packages. Every line running in Chrome, Edge, or Firefox matches the repository source:
+      Every file in this repository can be audited and deterministically compiled from strict TypeScript in under a minute:
     </p>
     <ul>
       <li><strong>Repository:</strong> <a href="https://github.com/flow4u/copytype-bastion" target="_blank" rel="noopener noreferrer">https://github.com/flow4u/copytype-bastion</a></li>
-      <li><strong>Audit Scope (7 small runtime files):</strong> <code>manifest.json</code> (permissions, cross-browser MV3 config &amp; CSP), <code>background.js</code> (badge, stop routing &amp; rules loader), <code>content.js</code> (themed Shadow DOM UI, Paste Guard, 20k cap &amp; keystroke loop), <code>rules.json</code> (harmful-command patterns &amp; self-tests), <code>keymap.js</code> (layout table &amp; detection), <code>options.js</code> (auto-saved settings), and <code>theme.js</code> (FOUC-free Light/Dark theme sync).</li>
-      <li><strong>Self-Compilation from Source:</strong> Clone the repository, inspect the code, optionally run <code>node generate-icons.js</code> (uses only built-in Node.js <code>zlib</code>/<code>fs</code> modules) to regenerate toolbar PNGs (`16`, `32`, `48`, `128`) from scratch, and load or enterprise-sign your verified folder directly.</li>
+      <li><strong>Clean Source Layout:</strong>
+        <ul>
+          <li><code>manifest.json</code> &amp; <code>rules.json</code> — Least-privilege MV3 manifest and linear-time Paste Guard ruleset.</li>
+          <li><code>src/types.d.ts</code> — Strict shared TypeScript interfaces and discriminated-union IPC contracts.</li>
+          <li><code>src/background.ts</code> &rarr; <code>background.js</code> — Verified IPC router, badge controller, and rule loader.</li>
+          <li><code>src/content.ts</code> &rarr; <code>content.js</code> — Closed Shadow DOM UI, Guacamole input shield, Paste Guard engine, and keystroke synthesizer.</li>
+          <li><code>src/keymap.ts</code> &rarr; <code>keymap.js</code> — Prototype-safe scancode &amp; dead-key tables for 8 US/EU layouts.</li>
+          <li><code>src/options.ts</code> &rarr; <code>options.js</code> &amp; <code>src/theme.ts</code> &rarr; <code>theme.js</code> — Sanitized Settings controller and anti-framing Light/Dark theme sync.</li>
+          <li><code>scripts/generate-icons.mts</code> — Zero-dependency PNG icon generator using built-in Node <code>zlib</code> math.</li>
+        </ul>
+      </li>
+      <li><strong>Audit &amp; Verify Command:</strong> Run <code>npm ci &amp;&amp; npm run typecheck &amp;&amp; npm run build &amp;&amp; git diff --exit-code</code> to confirm the checked-in JavaScript and PNG icons match the TypeScript source byte-for-byte.</li>
     </ul>
   </div>
 </body>

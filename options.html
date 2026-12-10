@@ -8,68 +8,28 @@
   <!-- External head script applies Light/Dark/System theme synchronously before first paint (CSP-safe, zero FOUC) -->
   <script src="theme.js"></script>
   <style>
-    /* Base Light/Dark design tokens (default follows OS via `color-scheme: light dark`) */
+    /* Single-source Light/Dark design tokens via CSS light-dark() (Baseline 2024) */
     :root {
       color-scheme: light dark;
-      --bg: #f8fafc;
-      --card-bg: #ffffff;
-      --control-bg: #f8fafc;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #475569;
-      --brand: #0284c7;
-      --brand-hover: #0369a1;
-      --brand-text: #0369a1;
-      --brand-soft: rgba(2, 132, 199, 0.1);
-      --brand-border: rgba(2, 132, 199, 0.32);
-      --track-unfilled: #94a3b8;
-      --thumb-bg: #ffffff;
-      --ok: #059669;
+      --bg: light-dark(#f8fafc, #0f172a);
+      --card-bg: light-dark(#ffffff, #1e293b);
+      --control-bg: light-dark(#f8fafc, #0f172a);
+      --border: light-dark(#cbd5e1, #334155);
+      --text: light-dark(#0f172a, #f8fafc);
+      --muted: light-dark(#475569, #94a3b8);
+      --brand: light-dark(#0284c7, #0ea5e9);
+      --brand-hover: light-dark(#0369a1, #0284c7);
+      --brand-text: light-dark(#0369a1, #38bdf8);
+      --brand-soft: light-dark(rgba(2, 132, 199, 0.1), rgba(56, 189, 248, 0.15));
+      --brand-border: light-dark(rgba(2, 132, 199, 0.32), rgba(56, 189, 248, 0.32));
+      --track-unfilled: light-dark(#94a3b8, #64748b);
+      --thumb-bg: light-dark(#ffffff, #f8fafc);
+      --ok: light-dark(#059669, #34d399);
       accent-color: var(--brand);
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0f172a;
-        --card-bg: #1e293b;
-        --control-bg: #0f172a;
-        --border: #334155;
-        --text: #f8fafc;
-        --muted: #94a3b8;
-        --brand: #0ea5e9;
-        --brand-hover: #0284c7;
-        --brand-text: #38bdf8;
-        --brand-soft: rgba(56, 189, 248, 0.15);
-        --brand-border: rgba(56, 189, 248, 0.32);
-        --track-unfilled: #64748b;
-        --thumb-bg: #f8fafc;
-        --ok: #34d399;
-      }
-    }
-
-    :root[data-theme="light"],
-    :root:has(> head > meta[name="color-scheme"][content="light"]) {
-      color-scheme: light;
-    }
-
-    :root[data-theme="dark"],
-    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
-      color-scheme: dark;
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --control-bg: #0f172a;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --brand: #0ea5e9;
-      --brand-hover: #0284c7;
-      --brand-text: #38bdf8;
-      --brand-soft: rgba(56, 189, 248, 0.15);
-      --brand-border: rgba(56, 189, 248, 0.32);
-      --track-unfilled: #64748b;
-      --thumb-bg: #f8fafc;
-      --ok: #34d399;
-    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
 
     * { box-sizing: border-box; }
 
@@ -216,8 +176,7 @@
       --slider-direction: to left;
     }
     @supports not (opacity: progress(1, 0, 100)) {
-      /* Full-bleed native range slider styled separately for WebKit/Blink and Firefox */
-    input[type="range"] {
+      input[type="range"] {
         --slider-progress: calc(
           (var(--control-value) - var(--attr-min)) /
           (var(--attr-max) - var(--attr-min)) * 100%

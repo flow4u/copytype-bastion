@@ -1,0 +1,17 @@
+{
+  "name": "copytype-bastion",
+  "version": "0.1.2-beta.4",
+  "private": true,
+  "description": "Unidirectional clipboard-to-keystroke browser extension for Azure Bastion RDP & SSH sessions.",
+  "scripts": {
+    "build": "tsc && npm run icons",
+    "package": "npm run build && node scripts/package-extension.mts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
+    "watch": "tsc --watch",
+    "icons": "node scripts/generate-icons.mts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.8.2"
+  }
+}
