@@ -1,9 +1,11 @@
 # Security Impact Assessment & Objective Security Rating (`SECURITY.md`)
 
 **Extension:** CopyType Bastion (`v0.1.2-beta.4`)  
-**Distribution Model Assessed:** Publicly published and cryptographically signed via official browser stores (**Chrome Web Store**, **Microsoft Edge Add-ons**, and **Mozilla Firefox Add-ons**)  
+**Mandatory Distribution Assumption:** Published, distributed, and installed **exclusively** via official browser extension stores (**Chrome Web Store**, **Microsoft Edge Add-ons**, and **Mozilla Firefox Add-ons**), with Browser Developer Mode disabled on end-user endpoints  
 **Target Environment:** Azure Bastion HTML5 Remote Sessions (`https://*.bastion.azure.com/*`), Trusted Research Environments (TREs / **myDRE**), and high-security jump hosts  
-**Overall Objective Security Score:** **9.0 / 10** *(Hardened, Store-Signed, Unidirectional Architecture)*
+**Overall Objective Security Score:** **9.0 / 10** *(Hardened, Official-Stores-Only Unidirectional Architecture)*
+
+> **Explicit Scope & Store-Only Assumption:** Every score and control below assumes end users and enterprise administrators install CopyType Bastion **solely from official browser stores** (where browser cryptographic signature verification is enforced automatically and unpacked Developer Mode remains disabled). Source build scripts in this repository exist strictly for development and reproducible CISO code-audit verification.
 
 ---
 
@@ -26,10 +28,10 @@ Scale: `1` = critically vulnerable / unvetted malware risk · `10` = theoretical
 | Security Domain | Weight | Sub-Score | Key Technical Evidence |
 | :--- | :---: | :---: | :--- |
 | **1. Confidentiality & Egress Prevention (`VM -> Local`)** | 25% | **10.0 / 10** | Requests `clipboardRead` only; zero `clipboardWrite`, `tabCapture`, `desktopCapture`, or `<canvas>` pixel reads. Physically incapable of exfiltrating VM data. |
-| **2. Network Airgap & Zero Clipboard Persistence** | 15% | **10.0 / 10** | `connect-src 'self'` CSP blocks all external network traffic; zero remote `fetch`/`WebSocket` calls; clipboard strings never touch disk or `storage`. |
+| **2. Network Airgap & Zero Clipboard Persistence** | 15% | **10.0 / 10** | `connect-src 'self'` CSP blocks all external network traffic; zero remote calls; clipboard strings never touch disk/`storage` and auto-wipe from DOM memory upon typing completion (`US-001`/`US-004`). |
 | **3. Browser Privilege Scoping (`manifest.json`)** | 15% | **9.5 / 10** | Scoped strictly to `https://*.bastion.azure.com/*`; `portal.azure.com` excluded; no `activeTab`, `tabs`, `cookies`, `webRequest`, or `<all_urls>`. |
 | **4. Supply Chain, Store Signing & Auditability** | 15% | **9.5 / 10** | Store-signed (`.crx3` / `.xpi`), **zero runtime npm dependencies**, strict TypeScript compiled 1-to-1 by `tsc` without bundlers/minifiers, deterministic `node:zlib` icons/ZIP. |
-| **5. In-Page DOM, Clickjacking & IPC Hardening** | 15% | **9.0 / 10** | Closed Shadow DOM (`mode: "closed"`), `event.isTrusted` button guards, anti-framing abort in `theme.ts`, verified IPC `sender.id` + `URL` origin checks, `Object.hasOwn()` lookups. |
+| **5. In-Page DOM, Shoulder-Surfing, Clickjacking & IPC Hardening** | 15% | **9.0 / 10** | Closed Shadow DOM (`mode: "closed"`), zero-flash pre-render password/key privacy shield (`US-002`/`US-003`), `event.isTrusted` button guards, anti-framing abort in `theme.ts`, verified IPC `sender.id` + `URL` origin checks. |
 | **6. Ingress Controls, Paste Guard & Abort Safety** | 15% | **6.0 / 10** *(client-side limit)* | Hard 20,000-char cap, linear-time `O(n)` Paste Guard (blocks wipes, ClickFix `\| iex`, hidden `ESC`/Bidi Pastejacking), `<16ms` `Stop`, `finally` modifier/paste teardown—bounded by regex vs. human creativity. |
 | **Weighted / Composite Security Posture** | **100%** | **9.0 / 10** | **`10.0` baseline minus `-0.7` (insider regex evasion) and `-0.3` (local OS clipboard trust).** |
 
@@ -82,7 +84,7 @@ Scale: `1` = critically vulnerable / unvetted malware risk · `10` = theoretical
   ```
   * `script-src 'self'` and `object-src 'none'` forbid `eval()`, inline scripts, remote scripts, and plugins across all extension pages.
   * `connect-src 'self'` restricts `fetch()` / `XMLHttpRequest` / `WebSocket` on extension pages exclusively to the extension's own local bundle (used solely to read bundled `rules.json`). External network exfiltration from extension pages is blocked by the browser engine itself.
-* **Zero Clipboard Storage:** Clipboard strings exist strictly inside ephemeral JavaScript closure variables in `src/content.ts` while the Bastion tab is open. Clipboard text is **never** written to `chrome.storage.sync`, `chrome.storage.local`, `localStorage`, `IndexedDB`, or console logs. Only 7 non-sensitive UI preferences (`typingDelayMs`, `keyboardLayout`, `newlineMode`, `autoShowPanel`, `quickFire`, `quickFireCountdownSec`, `theme`) and `{ left, top }` panel coordinates are stored.
+* **Zero Clipboard Storage & Automatic Post-Typing Wipe:** Clipboard strings exist strictly inside ephemeral JavaScript closure variables in `src/content.ts` while staged, automatically mask on screen before paint when `looksLikeSecret()` detects passwords, tokens, or private keys, and **automatically empty (`previewEl.value = ""`) as soon as typing completes** by default (unconditionally after Quick-Fire, while preserving text on user-initiated `Stop`). Clipboard text is **never** written to `chrome.storage.sync`, `chrome.storage.local`, `localStorage`, `IndexedDB`, or console logs. Only 8 non-sensitive UI preferences (`typingDelayMs`, `keyboardLayout`, `newlineMode`, `autoShowPanel`, `keepPreviewAfterTyping`, `quickFire`, `quickFireCountdownSec`, `theme`) and `{ left, top }` panel coordinates are stored.
 
 ### 4.3 Strict Least-Privilege Host & Permission Scope (`9.5 / 10`)
 * **Exact Manifest Permissions:** `["scripting", "storage", "clipboardRead", "contextMenus"]` + `host_permissions: ["https://*.bastion.azure.com/*"]`.
@@ -100,7 +102,12 @@ Scale: `1` = critically vulnerable / unvetted malware risk · `10` = theoretical
 * **Zero Third-Party Runtime Dependencies (`dependencies: none`):** Supply-chain attacks on browser extensions overwhelmingly originate from transitive `npm` packages or opaque webpack bundles. CopyType Bastion ships **zero** runtime libraries; even its toolbar PNG icons (`scripts/generate-icons.mts`) and store ZIP (`scripts/package-extension.mts`) are generated mathematically using Node.js built-in `node:zlib`.
 * **1-to-1 Readable `tsc` Output:** `src/*.ts` compiles directly into unminified, comment-preserving ES2022 `.js` files (`removeComments: false`). Any CISO or store reviewer can diff the published store package against `npm ci && npm run build` in under 60 seconds.
 
-### 4.5 In-Page DOM, Clickjacking & IPC Hardening (`9.0 / 10`)
+### 4.5 In-Page DOM, Visual Credential Protection, Clickjacking & IPC Hardening (`9.0 / 10`)
+* **Zero-Frame Pre-Render Credential Shield & Post-Typing Wipe (`looksLikeSecret` + `.is-masked`):**
+  * **Threat Mitigated (CWE-200 / Screen-Share & Shoulder-Surfing Leakage):** Because `autoShowPanel` grabs the clipboard on Bastion load, an unmasked preview box would display copied passwords, PATs, SAS URLs, or SSH private keys in cleartext—even when the target VM prompt (`sudo`, `ssh`, Windows logon) hides typed input—exposing credentials in Teams/Zoom screen-shares, meeting recordings, screenshots, or over-the-shoulder views.
+  * **Zero-Frame & Deconvolution-Proof Design:** `applyIncomingPreviewText()` runs `O(n)` secret heuristics *before* assigning `previewEl.value` (and synchronously inside `paste` handlers before paint), applying `color: transparent`, `readOnly`, and an opaque `.preview-mask-shield` overlay rather than CSS `filter: blur()` (which is mathematically reversible from screenshots) or `-webkit-text-security` (unsupported on `<textarea>` in Firefox). Not a single animation frame of cleartext reaches the display compositor.
+  * **Ephemeral Cleanup & State Restoration:** Empties `previewEl.value` automatically upon completion by default (`keepPreviewAfterTyping: false`, and unconditionally after Quick-Fire) while restoring the user's prior `Hide`/`Show` state (`baselineMaskMode`) even after a temporary `Show (Override)`.
+  * **Objective Limitation:** Heuristic detection catches structured keys/tokens, credential assignments, complex passwords, and passphrases, *not* low-entropy single-word passwords (e.g., `sunshine`); users typing unusual low-entropy secrets during a screen-share should click **`🙈 Hide`** manually first.
 * **Closed Shadow DOM (`attachShadow({ mode: "closed" })`):** Although content scripts execute in an isolated JS world, they mount UI onto the page's shared DOM tree. Using `mode: "closed"` makes `document.getElementById("copytype-bastion-host").shadowRoot` return `null` to all host-page scripts—preventing compromised page scripts or third-party scripts from snooping `#previewText` or tampering with the Paste Guard warning modal.
 * **Trusted User Gesture Verification (`event.isTrusted`):** All sensitive UI listeners (`Grab`, `Copy-Type`, `↵ Enter`, `Stop`, `Clear`, Settings) check `if (!e.isTrusted) return;`, neutralizing synthetic DOM event dispatch (`element.click()` / `new MouseEvent(...)`).
 * **Early Capture-Phase Input Shield (`run_at: "document_start"`):** Registers `window` capture listeners before Apache Guacamole or `xterm.js` initialize. When editing inside `#previewText`, `stopImmediatePropagation()` prevents Bastion from intercepting keystrokes or leaking half-edited text into the remote VM before Paste Guard runs.
@@ -146,6 +153,7 @@ Scale: `1` = critically vulnerable / unvetted malware risk · `10` = theoretical
 | **Data Exfiltration (Egress)** | **HIGH** — Instant bulk copy out of VM, bypassing Outbox | **MED–HIGH** — Unvetted add-ons can capture screens or log keys | **NONE (`10/10`)** — Zero API capability to read VM data or pixels |
 | **Snippet Entry (Ingress)** | Unlimited instant paste | Unbounded macro / binary injection | **Hard-capped at 20,000 chars** (~20 KB + keystroke pacing) |
 | **Harmful Commands & Pastejacking** | **UNFILTERED** — Pastes hidden ANSI escapes & wipes verbatim | **UNFILTERED** — Blindly types raw clipboard with no check or clean stop | **GUARDED** — Fail-closed Paste Guard + editable preview + `<16ms` `Stop` |
+| **Credential / Screen-Share Exposure** | Depends on target app (masked in password prompts, visible in shells) | **HIGH** — Preview/macro windows often show copied passwords in cleartext and retain buffers | **SHIELDED** — Zero-frame pre-render secret auto-hide (opaque, non-blur mask) + manual `Hide` + default post-typing wipe |
 | **Workstation & Browser Risk** | None (native Azure feature) | **HIGH** — `<all_urls>`, unsigned `.exe` macros, or Dev Mode | **MINIMAL** — Store-signed, `*.bastion.azure.com` only, `0` dependencies |
 
 ---

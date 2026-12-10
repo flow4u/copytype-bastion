@@ -15,12 +15,12 @@ Types text from your local clipboard directly into Azure Bastion browser-based R
 
 KEY FEATURES
 • Strictly one-way typing (Local to VM) — keeps secure workspace data-export rules intact while eliminating manual re-typing of scripts, queries, and passwords
-• Editable Clipboard Preview (up to 20,000 characters) — review, edit, or trim text before sending a single keystroke
+• Editable Clipboard Preview (up to 20,000 characters) — review, edit, or hide text behind a privacy shield before sending a single keystroke, with automatic password/key masking and automatic post-typing cleanup
 • Destructive-command safety net (Paste Guard) — blocks common accidental disk wipes, root deletes, and hidden terminal control characters before typing starts
 • 4 Multi-Line & Shell Modes — tailored line-break handling for Windows PowerShell/CMD, Linux SSH terminals, terminal editors (vim/nano), and interactive REPLs or chat prompts
 • 8 Keyboard Layouts with Auto-Detect — accurate punctuation and dead-key handling for US International, US QWERTY, Dutch, UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic keyboards
 • Instant Emergency Stop — halt typing immediately at any moment with Esc, the red Stop button, the minimized pill, or the browser toolbar icon
-• Quick-Fire Mode — optional one-click toolbar typing with a configurable countdown and live progress bar
+• Quick-Fire Mode — optional one-click toolbar typing with a configurable countdown (double-click the toolbar icon anytime to show or hide the preview panel)
 • Light, Dark, and System themes — draggable, minimizable panel positioned out of the way of your remote taskbar
 
 HOW TO USE
@@ -138,6 +138,7 @@ For privacy questions or security inquiries, open an issue at https://github.com
 
 ## Distribution
 
+**Distribution Policy**: Published and distributed **exclusively via official browser stores** (Chrome Web Store, Microsoft Edge Add-ons, Mozilla Firefox Add-ons) so end users never enable unpacked Browser Developer Mode.
 **Visibility**: Public
 **Regions**: All regions
 

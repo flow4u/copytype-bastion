@@ -18,6 +18,9 @@
   const themeSelect = document.getElementById("themeSelect") as HTMLSelectElement;
   const optThemeSystem = document.getElementById("optThemeSystem") as HTMLOptionElement | null;
   const autoShowPanel = document.getElementById("autoShowPanel") as HTMLInputElement;
+  const keepPreviewAfterTyping = document.getElementById(
+    "keepPreviewAfterTyping"
+  ) as HTMLInputElement;
   const quickFire = document.getElementById("quickFire") as HTMLInputElement;
   const quickFireCountdownSec = document.getElementById("quickFireCountdownSec") as HTMLInputElement;
   const countdownRow = document.getElementById("countdownRow");
@@ -112,6 +115,7 @@
       newlineMode: normalizeNewlineMode(newlineMode.value),
       theme: normalizeTheme(themeSelect.value),
       autoShowPanel: Boolean(autoShowPanel.checked),
+      keepPreviewAfterTyping: Boolean(keepPreviewAfterTyping.checked),
       quickFire: Boolean(quickFire.checked),
       quickFireCountdownSec: clampedCountdown
     };
@@ -130,6 +134,7 @@
       newlineMode: "windows-crlf",
       theme: "system",
       autoShowPanel: true,
+      keepPreviewAfterTyping: false,
       quickFire: false,
       quickFireCountdownSec: 2
     });
@@ -142,6 +147,8 @@
     themeSelect.value = normalizeTheme(raw.theme);
     window.CopyTypeTheme?.applyThemeToDocument?.(themeSelect.value);
     autoShowPanel.checked = typeof raw.autoShowPanel === "boolean" ? raw.autoShowPanel : true;
+    keepPreviewAfterTyping.checked =
+      typeof raw.keepPreviewAfterTyping === "boolean" ? raw.keepPreviewAfterTyping : false;
     quickFire.checked = typeof raw.quickFire === "boolean" ? raw.quickFire : false;
     quickFireCountdownSec.value = String(clampInt(raw.quickFireCountdownSec, 0, 10, 2));
     syncConditionalRows();
@@ -165,6 +172,7 @@
   });
   themeSelect.addEventListener("change", () => void persistSettings());
   autoShowPanel.addEventListener("change", () => void persistSettings());
+  keepPreviewAfterTyping.addEventListener("change", () => void persistSettings());
   quickFire.addEventListener("change", () => {
     syncConditionalRows();
     void persistSettings();

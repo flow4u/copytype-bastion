@@ -32,6 +32,7 @@ interface ExtensionSettings {
   keyboardLayout: KeyboardLayoutId;
   newlineMode: NewlineMode;
   autoShowPanel: boolean;
+  keepPreviewAfterTyping: boolean;
   quickFire: boolean;
   quickFireCountdownSec: number;
   theme: ThemeMode;
@@ -123,6 +124,7 @@ interface MatchedPasteGuardRule extends CompiledPasteGuardRule {
 type ExtensionMessage =
   | { action: "PING_BASTION" }
   | { action: "STOP_TYPING" }
+  | { action: "TOOLBAR_CLICK"; settings?: Partial<ExtensionSettings> }
   | { action: "TOGGLE_PANEL"; settings?: Partial<ExtensionSettings> }
   | { action: "QUICK_FIRE_TYPE"; settings?: Partial<ExtensionSettings> }
   | { action: "OPEN_SETTINGS" }

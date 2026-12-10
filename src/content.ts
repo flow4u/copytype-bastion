@@ -1,5 +1,5 @@
 /**
- * src/content.ts — In-Page Bastion UI, Paste Guard Validator & Keystroke Synthesis Engine
+ * src/content.ts — In-Page Bastion UI, Privacy Mask, Paste Guard & Keystroke Synthesis Engine
  *
  * Security & Architecture Overview (for developers and CISO / security auditors):
  *  1. HTTPS Host & Frame Isolation (`shouldActivateInThisFrame`):
@@ -11,10 +11,12 @@
  *     While the user edits our preview `<textarea>`, `stopImmediatePropagation()` prevents Bastion
  *     from calling `preventDefault()` on local keystrokes or leaking unfinished edits into the VM.
  *
- *  3. Closed Shadow DOM + `isTrusted` Action Guards:
- *     Mounts UI inside `attachShadow({ mode: "closed" })` (`host.shadowRoot === null`) so host-page
- *     JavaScript cannot read `#previewText` or tamper with the Paste Guard dialog, and requires
- *     `event.isTrusted` on UI buttons so synthetic `.click()` calls are ignored.
+ *  3. Closed Shadow DOM + Pre-Render Secret Shield + Ephemeral Auto-Clear:
+ *     Mounts UI inside `attachShadow({ mode: "closed" })` (`host.shadowRoot === null`), masks
+ *     suspected passwords/keys BEFORE setting `previewEl.value` (zero plaintext paint frames, with
+ *     manual user override and post-typing mask-state restoration), and empties captured text upon
+ *     typing completion by default (`keepPreviewAfterTyping: false`, always emptied after Quick-Fire,
+ *     and preserved if the user stops mid-stream).
  *
  *  4. De-obfuscating, Fail-Closed Paste Guard + 20,000-Char Cap:
  *     Checks both raw clipboard text and a normalized copy (stripping zero-width characters and
@@ -31,6 +33,8 @@
 
   // Hard security ceiling (~20 KB): supports realistic scripts while blocking bulk file smuggling.
   const MAX_CHARS = 20000;
+  // Double-click detection window for extension toolbar icon clicks (ms).
+  const TOOLBAR_DOUBLE_CLICK_MS = 280;
   const SAFETY_RULE_FLAGS: readonly SafetyRuleFlags[] = ["", "i", "m", "im"];
   const VALID_THEMES: readonly ThemeMode[] = ["system", "light", "dark"];
 
@@ -51,25 +55,20 @@
     keyboardLayout: "us-intl",
     newlineMode: "windows-crlf",
     autoShowPanel: true,
+    keepPreviewAfterTyping: false,
     quickFire: false,
     quickFireCountdownSec: 2,
     theme: "system"
   };
 
   // =========================================================================
-  // 1. Frame Guard & Runtime Settings Sanitization
+  // 1. Frame Guard, Settings Sanitization & Secret / Password Heuristics
   // =========================================================================
 
   function isBastionHostname(hostname: string): boolean {
     return hostname === "bastion.azure.com" || hostname.endsWith(".bastion.azure.com");
   }
 
-  /**
-   * Ensures CopyType activates strictly over HTTPS and only once per real Bastion session:
-   *  - Top-level `https://*.bastion.azure.com` tabs -> activate.
-   *  - Cross-origin Bastion iframe inside Azure Portal -> activate (`parent.location` throws SecurityError).
-   *  - Nested same-origin OAuth/telemetry subframes inside Bastion -> skip to prevent duplicate UIs.
-   */
   function shouldActivateInThisFrame(): boolean {
     if (window.location.protocol !== "https:" || !isBastionHostname(window.location.hostname)) {
       return false;
@@ -97,11 +96,6 @@
     return Math.max(min, Math.min(max, Math.round(num)));
   }
 
-  /**
-   * Merges an untrusted partial settings patch onto `base` with strict type & range validation.
-   * Why: Prevents `NaN` delays, invalid enum values, and `__proto__` / arbitrary key injection
-   * when reading from `storage.sync` or IPC messages.
-   */
   function sanitizeSettings(
     base: ExtensionSettings,
     patch: Record<string, unknown> | Partial<ExtensionSettings> | null | undefined
@@ -124,6 +118,10 @@
           : base.newlineMode,
       autoShowPanel:
         typeof p.autoShowPanel === "boolean" ? p.autoShowPanel : base.autoShowPanel,
+      keepPreviewAfterTyping:
+        typeof p.keepPreviewAfterTyping === "boolean"
+          ? p.keepPreviewAfterTyping
+          : base.keepPreviewAfterTyping,
       quickFire: typeof p.quickFire === "boolean" ? p.quickFire : base.quickFire,
       quickFireCountdownSec:
         p.quickFireCountdownSec !== undefined
@@ -136,6 +134,99 @@
     };
   }
 
+  // Pre-compiled linear-time patterns for detecting private keys, cloud/API tokens, and inline secrets.
+  const PRIVATE_KEY_HEADER_RX =
+    /-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----|PuTTY-User-Key-File-\d+:/;
+  const KNOWN_TOKEN_PREFIX_RX =
+    /\b(?:eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[baprs]-[0-9A-Za-z-]{10,}|sk-(?:proj-|ant-|live_|test_)?[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,})\b/;
+  const CLOUD_CONNECTION_SECRET_RX =
+    /AccountKey=[A-Za-z0-9+/=]{24,}|SharedAccessSignature=sr=|[?&](?:sig|token|access_token|api_key|client_secret)=[A-Za-z0-9%+/=._~-]{16,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]{4,}@|\bIDENTIFIED\s+BY\s+['"][^'"]{4,}['"]/i;
+  const SECRET_ASSIGNMENT_RX =
+    /(?:^|[\s;,'"-])(?:password|passwd|pwd|passphrase|client_secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|secret[_-]?key)\s*(?:=|:|\s+)\s*['"]?([^\s'";]{4,})/im;
+
+  /**
+   * Linear-time (`O(n)`) heuristic checking whether clipboard text "smells like a password or key"
+   * so `#previewText` can automatically mask it BEFORE rendering any characters on screen.
+   *
+   * Balances high recall on passwords, passphrases, PEM/SSH keys, JWTs, PATs, Azure/AWS secrets,
+   * and `password=...` assignments with low false positives on everyday SQL, R, Python, and paths.
+   */
+  function looksLikeSecret(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+
+    // 1. Cryptographic private keys (PEM, OpenSSH, PGP, PuTTY)
+    if (PRIVATE_KEY_HEADER_RX.test(trimmed)) return true;
+
+    // 2. Well-known API tokens, PATs, JWTs, SAS URLs, basic-auth URLs, or SQL IDENTIFIED BY
+    if (KNOWN_TOKEN_PREFIX_RX.test(trimmed) || CLOUD_CONNECTION_SECRET_RX.test(trimmed)) {
+      return true;
+    }
+
+    // 3. Key-value / CLI secret assignments (`password = "..."`, `--password ...`, `API_KEY=...`)
+    const assignMatch = SECRET_ASSIGNMENT_RX.exec(trimmed);
+    if (assignMatch?.[1]) {
+      const val = assignMatch[1];
+      const isPlaceholder =
+        /^(?:true|false|null|none|undefined|-+|\$[A-Za-z_{]|%[A-Za-z_]|<[^>]+>|\{\{)/i.test(val);
+      if (!isPlaceholder) return true;
+    }
+
+    // 4. Single-token password / passphrase / raw key secret (`8..256` non-whitespace chars)
+    if (trimmed.length >= 8 && trimmed.length <= 256 && !/\s/.test(trimmed)) {
+      // Skip plain URLs (credentialed/SAS URLs already matched in step 2), file paths, semver, and emails
+      if (
+        /^https?:\/\//i.test(trimmed) ||
+        /^(?:[a-zA-Z]:\\|\\\\|\.{0,2}\/|\/[a-zA-Z0-9._/-]+$|[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+$)/.test(
+          trimmed
+        ) ||
+        /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(trimmed) ||
+        /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/.test(trimmed)
+      ) {
+        return false;
+      }
+
+      // Raw hex key (>=32 hex chars) or padded Base64 secret (>=24 chars) or Azure `~` client secret
+      if (
+        /^[0-9a-fA-F]{32,}$/.test(trimmed) ||
+        /^[A-Za-z0-9+/]{22,}={1,2}$/.test(trimmed) ||
+        /^[A-Za-z0-9_.-]{3}~[A-Za-z0-9_~.-]{20,}$/.test(trimmed)
+      ) {
+        return true;
+      }
+
+      const hasLower = /[a-z]/.test(trimmed);
+      const hasUpper = /[A-Z]/.test(trimmed);
+      const hasDigit = /[0-9]/.test(trimmed);
+      const hasAnySymbol = /[^a-zA-Z0-9]/.test(trimmed);
+      const hasStrongSymbol = /[!@#$%^&*+=?~|<>;:,()[\]{}'"`]/.test(trimmed);
+
+      // Complex password with punctuation symbol + letters/digits (e.g., `P@ssw0rd`, `Summer2026!`)
+      if (hasStrongSymbol && (hasLower || hasUpper || hasDigit)) {
+        return true;
+      }
+
+      // All 4 character classes (even when the symbol is `-`, `_`, or `.`, e.g., `Tr0ub4dor-99`)
+      if (hasLower && hasUpper && hasDigit && hasAnySymbol && trimmed.length >= 10) {
+        return true;
+      }
+
+      // High-entropy random alphanumeric key/password (>=14 chars with mixed case + >=2 digit runs)
+      const digitRuns = trimmed.match(/\d+/g)?.length ?? 0;
+      if (hasLower && hasUpper && digitRuns >= 2 && trimmed.length >= 14 && !hasAnySymbol) {
+        return true;
+      }
+
+      // Multi-word Diceware passphrase (`correct-horse-battery-9`, >=3 `-`/`.` words with digit/cap)
+      const segments = trimmed.split(/[-.]/);
+      if (segments.length >= 3 && trimmed.length >= 14 && (hasDigit || hasUpper)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   // Ephemeral in-memory session state (clipboard contents are NEVER persisted to storage).
   let settings: ExtensionSettings = { ...DEFAULT_SETTINGS };
   let activeAbortController: AbortController | null = null;
@@ -146,9 +237,20 @@
   let hudVisible = false;
   let hudDismissTimer: ReturnType<typeof setTimeout> | null = null;
   let enterFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingQuickFireTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastPanelToggleAt = 0;
   let lastFocusedTarget: HTMLElement | null = null;
   let wantPreviewFocus = false;
   let safetyRulesPromise: Promise<CompiledPasteGuardRule[]> | null = null;
+
+  // Preview privacy mask state machine:
+  //  - `baselineMaskMode`: User's manual Show (`false`) / Hide (`true`) choice outside suspected secrets.
+  //  - `secretSessionActive`: `true` while current preview content triggered `looksLikeSecret()`.
+  //  - `isPreviewMasked`: Currently active visual mask state (allows overriding auto-hidden secrets
+  //    without losing `baselineMaskMode`, which is restored once typing finishes!).
+  let baselineMaskMode = false;
+  let secretSessionActive = false;
+  let isPreviewMasked = false;
 
   // Private closure references to our closed Shadow DOM and active controls.
   let host: HTMLDivElement | null = null;
@@ -258,16 +360,10 @@
 
   // =========================================================================
   // 2. Early Capture-Phase Event Shield (`run_at: "document_start"`)
-  //
-  // Why closed Shadow DOM requires `shadowRootRef.activeElement` here:
-  // When `attachShadow({ mode: "closed" })` is used, browsers intentionally hide
-  // internal shadow nodes from `event.composedPath()` on `window` listeners so
-  // page scripts cannot inspect our UI. Checking our private `shadowRootRef`
-  // keeps `#previewText` and `<select>` shielding accurate while staying sealed.
   // =========================================================================
 
   function isPreviewActiveOrTargeted(e: Event): boolean {
-    if (!previewText) return false;
+    if (!previewText || isPreviewMasked) return false;
     if (shadowRootRef?.activeElement === previewText) return true;
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
     return path[0] === previewText;
@@ -293,6 +389,10 @@
     (e: PointerEvent) => {
       if (!host) return;
       if (isEventInsideHost(e)) {
+        if (isPreviewMasked) {
+          wantPreviewFocus = false;
+          return;
+        }
         const innerHit =
           typeof shadowRootRef?.elementFromPoint === "function"
             ? shadowRootRef.elementFromPoint(e.clientX, e.clientY)
@@ -326,8 +426,6 @@
         return;
       }
 
-      // `e.isTrusted` distinguishes a physical user `Esc` press from synthetic `Escape` events
-      // dispatched by CopyType itself when opening/closing `linux-bracketed` paste markers.
       if (isBusy() && e.isTrusted && e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -375,7 +473,6 @@
     );
   }
 
-  // Block right-clicks anywhere on our panel from triggering Guacamole's remote desktop context menu.
   window.addEventListener(
     "contextmenu",
     (e: Event) => {
@@ -386,14 +483,12 @@
     true
   );
 
-  // Track the last focused Bastion input/canvas element, while preventing Guacamole's focus-steal
-  // timer from yanking focus away from `#previewText` while the user is editing.
   document.addEventListener(
     "focusin",
     (e: FocusEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target !== host && target.id !== "copytype-bastion-host") {
-        if (wantPreviewFocus && previewText && !isBusy()) {
+        if (wantPreviewFocus && previewText && !isPreviewMasked && !isBusy()) {
           previewText.focus();
           return;
         }
@@ -478,11 +573,6 @@
     target.dispatchEvent(evt);
   }
 
-  /**
-   * Dispatches a full keystroke (`Shift`/`AltGr` down -> keydown/keypress -> hold -> keyup -> modifiers up).
-   * Why `try / finally` is critical: if `Stop` aborts mid-keystroke, releasing `Shift` and `AltGr` in
-   * `finally` prevents "stuck Shift" inside the remote Windows RDP or Linux SSH session.
-   */
   async function typeSingleKey(
     target: HTMLElement,
     keySpec: KeySpec,
@@ -569,10 +659,6 @@
     }
   }
 
-  /**
-   * Transmits an xterm bracketed-paste boundary sequence (`ESC [200~` or `ESC [201~`) using
-   * `typeResolvedChar` so layouts where `~` is a dead key (`us-intl`, `nl`, `nordic`) flush it cleanly.
-   */
   async function sendBracketedPasteMarker(
     target: HTMLElement,
     markerBody: "[200~" | "[201~",
@@ -588,14 +674,9 @@
   }
 
   // =========================================================================
-  // 4. Closed Shadow DOM UI & Paste Guard Engine
+  // 4. Closed Shadow DOM UI, Privacy Mask & Paste Guard Engine
   // =========================================================================
 
-  /**
-   * Replaces invisible ASCII control bytes and Unicode Bidi overrides with readable `<TOKEN>` tags
-   * when rendering Paste Guard match examples so invisible Pastejacking/Trojan-Source characters
-   * are clearly visible to the user and cannot spoof text direction inside our warning modal.
-   */
   function formatExampleForDisplay(sample: string): string {
     return sample.replace(
       /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u061C\u202A-\u202E\u2066-\u2069]/g,
@@ -610,13 +691,6 @@
     );
   }
 
-  /**
-   * Produces a de-obfuscated copy of `text` for secondary Paste Guard inspection:
-   *  - Strips zero-width format characters (`U+200B..U+200D`, `U+2060`, `U+FEFF`) that could split
-   *    keywords like `rm\u200B -rf /` or `i\u200Bex`.
-   *  - Collapses Bash (`\<newline>`) and PowerShell (`` `<newline> ``) line continuations so
-   *    splitting destructive commands across lines cannot bypass single-line regex checks.
-   */
   function normalizeForSafetyInspection(text: string): string {
     return text
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
@@ -642,8 +716,6 @@
     document.body.appendChild(hostEl);
     host = hostEl;
 
-    // Closed Shadow Root (`hostEl.shadowRoot === null`) seals our preview buffer and controls
-    // against DOM inspection or manipulation by scripts in the host page's Main World.
     const shadow = hostEl.attachShadow({ mode: "closed" });
     shadowRootRef = shadow;
 
@@ -776,7 +848,7 @@
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 4px;
+          gap: 6px;
           margin-bottom: 4px;
         }
         .label-row label { margin-bottom: 0; }
@@ -806,7 +878,6 @@
           cursor: pointer;
           flex-shrink: 0;
         }
-        /* Invisible hit-area expansion to >=24px per WCAG 2.5.8 Target Size */
         .tip-btn::after {
           content: "";
           position: absolute;
@@ -817,6 +888,49 @@
           border-color: var(--brand);
         }
         .tip-btn:focus-visible {
+          outline: 2px solid var(--brand);
+          outline-offset: 2px;
+        }
+
+        /* Show / Hide privacy toggle pill above Clipboard Preview */
+        .mask-toggle-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          min-height: 22px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          border: 1px solid var(--border);
+          background: var(--bg-header);
+          color: var(--text-muted);
+          font-family: inherit;
+          font-size: 11px;
+          font-weight: 600;
+          line-height: 1;
+          cursor: pointer;
+          user-select: none;
+          flex-shrink: 0;
+        }
+        .mask-toggle-btn:hover {
+          background: var(--bg-control-hover);
+          color: var(--text);
+          border-color: var(--border-strong);
+        }
+        .mask-toggle-btn[aria-pressed="true"] {
+          background: var(--brand-soft);
+          color: var(--brand-text);
+          border-color: var(--brand-border);
+        }
+        .mask-toggle-btn[aria-pressed="true"]:hover {
+          background: var(--brand-soft-hover);
+          border-color: var(--brand);
+        }
+        .mask-toggle-btn.is-secret-override {
+          background: var(--warn-bg);
+          color: var(--warn-text);
+          border-color: var(--warn-border);
+        }
+        .mask-toggle-btn:focus-visible {
           outline: 2px solid var(--brand);
           outline-offset: 2px;
         }
@@ -866,17 +980,81 @@
           border-color: var(--brand);
         }
 
-        /* Override Guacamole's inherited body { user-select: none } so preview text is selectable */
+        /* Wrapper + cross-browser privacy shield (avoids WebKit-only -webkit-text-security and reversible CSS blur) */
+        .preview-wrap {
+          position: relative;
+          margin-bottom: 8px;
+        }
         textarea {
+          display: block;
           height: 112px;
           resize: vertical;
           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
           line-height: 1.4;
-          margin-bottom: 8px;
+          margin-bottom: 0;
           scrollbar-color: var(--scroll-thumb) var(--scroll-track);
           -webkit-user-select: text;
           user-select: text;
           cursor: text;
+        }
+        .preview-wrap.is-masked textarea {
+          color: transparent !important;
+          caret-color: transparent !important;
+          -webkit-user-select: none !important;
+          user-select: none !important;
+          resize: none;
+          overflow: hidden;
+        }
+        .preview-wrap.is-masked textarea::selection {
+          background: transparent;
+          color: transparent;
+        }
+        .preview-wrap.is-masked textarea::placeholder {
+          color: transparent;
+        }
+
+        .preview-mask-shield {
+          display: none;
+          position: absolute;
+          inset: 1px;
+          border-radius: 5px;
+          background: var(--bg-control);
+          padding: 12px 14px;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          gap: 4px;
+          user-select: none;
+        }
+        .preview-wrap.is-masked .preview-mask-shield {
+          display: flex;
+        }
+        .preview-mask-shield.is-secret {
+          background: var(--warn-bg);
+          box-shadow: inset 0 0 0 1px var(--warn-border);
+        }
+        .mask-shield-badge {
+          font-size: 16px;
+          line-height: 1;
+          margin-bottom: 2px;
+        }
+        .mask-shield-title {
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--text);
+        }
+        .preview-mask-shield.is-secret .mask-shield-title {
+          color: var(--warn-text);
+        }
+        .mask-shield-sub {
+          font-size: 11px;
+          color: var(--text-muted);
+          line-height: 1.35;
+        }
+        .preview-mask-shield.is-secret .mask-shield-sub {
+          color: var(--warn-text);
+          opacity: 0.9;
         }
 
         .warn-banner {
@@ -1174,7 +1352,7 @@
             <button class="win-btn" id="btnHelp" type="button" title="Help &amp; Security Assessment" aria-label="Open Help and Security Assessment">?</button>
             <button class="win-btn" id="btnSettings" type="button" title="Settings" aria-label="Open Settings">⚙</button>
             <button class="win-btn" id="btnMinimize" type="button" title="Minimize to draggable pill" aria-label="Minimize panel">–</button>
-            <button class="win-btn" id="btnClose" type="button" title="Hide (Click toolbar icon to reopen)" aria-label="Hide panel">×</button>
+            <button class="win-btn" id="btnClose" type="button" title="Hide (Click or double-click toolbar icon to reopen)" aria-label="Hide panel">×</button>
           </div>
         </div>
 
@@ -1224,19 +1402,37 @@
             </div>
           </div>
 
-          <label for="previewText">Clipboard Preview (Editable · Ctrl+Enter to Type)</label>
-          <textarea
-            id="previewText"
-            maxlength="20000"
-            spellcheck="false"
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            data-gramm="false"
-            data-1p-ignore="true"
-            data-lpignore="true"
-            placeholder="Click here to type, edit, or paste — or click 'Grab'..."
-          ></textarea>
+          <div class="label-row">
+            <label for="previewText">Clipboard Preview (Editable · Ctrl+Enter to Type)</label>
+            <button
+              class="mask-toggle-btn"
+              id="btnToggleMask"
+              type="button"
+              aria-pressed="false"
+              aria-label="Hide clipboard preview content"
+              title="Hide clipboard preview content (privacy shield)"
+            >Hide</button>
+          </div>
+
+          <div class="preview-wrap" id="previewWrap">
+            <textarea
+              id="previewText"
+              maxlength="20000"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              data-gramm="false"
+              data-1p-ignore="true"
+              data-lpignore="true"
+              placeholder="Click here to type, edit, or paste — or click 'Grab'..."
+            ></textarea>
+            <div class="preview-mask-shield" id="previewMaskShield" role="status" aria-live="polite">
+              <span class="mask-shield-badge" id="maskShieldBadge" aria-hidden="true">🔒</span>
+              <div class="mask-shield-title" id="maskShieldTitle">Preview hidden</div>
+              <div class="mask-shield-sub" id="maskShieldSub">Ready to Copy-Type · Click "Show" above to view or edit</div>
+            </div>
+          </div>
 
           <div class="warn-banner" id="warnBanner" role="alert"></div>
 
@@ -1298,8 +1494,14 @@
     const btnShellTip = shadow.getElementById("btnShellTip") as HTMLButtonElement;
     const popoverEl = shadow.getElementById("shellHelpPopover") as HTMLElement;
     shellHelpPopover = popoverEl;
+    const previewWrap = shadow.getElementById("previewWrap") as HTMLDivElement;
     const previewEl = shadow.getElementById("previewText") as HTMLTextAreaElement;
     previewText = previewEl;
+    const btnToggleMask = shadow.getElementById("btnToggleMask") as HTMLButtonElement;
+    const previewMaskShield = shadow.getElementById("previewMaskShield") as HTMLDivElement;
+    const maskShieldBadge = shadow.getElementById("maskShieldBadge") as HTMLSpanElement;
+    const maskShieldTitle = shadow.getElementById("maskShieldTitle") as HTMLDivElement;
+    const maskShieldSub = shadow.getElementById("maskShieldSub") as HTMLDivElement;
     const warnBanner = shadow.getElementById("warnBanner") as HTMLDivElement;
     const overlayEl = shadow.getElementById("safetyOverlay") as HTMLElement;
     safetyOverlay = overlayEl;
@@ -1330,6 +1532,107 @@
     function syncShellModeTooltip(): void {
       const mode = newlineMode.value as NewlineMode;
       newlineMode.title = Object.hasOwn(SHELL_MODE_TIPS, mode) ? SHELL_MODE_TIPS[mode] : "";
+    }
+
+    /**
+     * Updates the privacy shield overlay, `readOnly` lock, and `#btnToggleMask` button state.
+     * Accepts an optional `upcomingText` so `applyIncomingPreviewText()` can engage masking
+     * BEFORE writing a secret into `previewEl.value` (preventing even a 1-frame plaintext flash).
+     */
+    function syncMaskUI(upcomingText?: string): void {
+      const val = upcomingText !== undefined ? upcomingText : previewEl.value;
+      const len = val.length;
+      const lines = val ? val.split(/\r?\n/).length : 0;
+
+      previewWrap.classList.toggle("is-masked", isPreviewMasked);
+      previewMaskShield.classList.toggle("is-secret", isPreviewMasked && secretSessionActive);
+      previewEl.readOnly = isPreviewMasked;
+
+      if (isPreviewMasked) {
+        btnToggleMask.setAttribute("aria-pressed", "true");
+        btnToggleMask.classList.toggle("is-secret-override", false);
+        if (secretSessionActive) {
+          btnToggleMask.textContent = "👁 Show (Override)";
+          btnToggleMask.title = "Reveal suspected password/key in preview (overrides auto-hide)";
+          btnToggleMask.setAttribute(
+            "aria-label",
+            "Reveal suspected password or key in clipboard preview"
+          );
+          maskShieldBadge.textContent = "🔑";
+          maskShieldTitle.textContent = `Auto-hidden: suspected password or key (${len.toLocaleString()} chars)`;
+          maskShieldSub.textContent =
+            'Ready to Copy-Type safely · Click "Show (Override)" above to inspect or edit';
+        } else {
+          btnToggleMask.textContent = "👁 Show";
+          btnToggleMask.title = "Show clipboard preview content";
+          btnToggleMask.setAttribute("aria-label", "Show clipboard preview content");
+          maskShieldBadge.textContent = "🔒";
+          maskShieldTitle.textContent =
+            len > 0
+              ? `Preview hidden (${len.toLocaleString()} chars · ${lines} line${lines === 1 ? "" : "s"})`
+              : "Preview hidden";
+          maskShieldSub.textContent =
+            len > 0
+              ? 'Ready to Copy-Type · Click "Show" above to view or edit'
+              : 'Click "Grab" to capture clipboard · Click "Show" to type or edit';
+        }
+      } else {
+        btnToggleMask.setAttribute("aria-pressed", "false");
+        btnToggleMask.classList.toggle("is-secret-override", secretSessionActive);
+        if (secretSessionActive) {
+          btnToggleMask.textContent = "🔒 Hide Secret";
+          btnToggleMask.title = "Re-hide suspected password or key";
+          btnToggleMask.setAttribute("aria-label", "Re-hide suspected password or key");
+        } else {
+          btnToggleMask.textContent = "🙈 Hide";
+          btnToggleMask.title = "Hide clipboard preview content (privacy shield)";
+          btnToggleMask.setAttribute("aria-label", "Hide clipboard preview content");
+        }
+      }
+    }
+
+    /**
+     * Restores the preview's Hide/Show state back to `baselineMaskMode` (the state active before
+     * any suspected password/key auto-hid the box).
+     */
+    function restorePreSecretMaskState(): void {
+      if (secretSessionActive) {
+        secretSessionActive = false;
+        isPreviewMasked = baselineMaskMode;
+      }
+    }
+
+    /**
+     * Safely populates `#previewText` from external clipboard capture:
+     *  1. Evaluates `looksLikeSecret()` BEFORE writing `previewEl.value`.
+     *  2. Applies `.is-masked` synchronously before setting `.value` so secrets never flash onscreen.
+     */
+    function applyIncomingPreviewText(rawIncoming: string): void {
+      const capped = rawIncoming.length > MAX_CHARS ? rawIncoming.slice(0, MAX_CHARS) : rawIncoming;
+      if (capped.length > 0 && looksLikeSecret(capped)) {
+        secretSessionActive = true;
+        isPreviewMasked = true;
+        wantPreviewFocus = false;
+        previewEl.blur();
+      } else {
+        secretSessionActive = false;
+        isPreviewMasked = baselineMaskMode;
+      }
+
+      syncMaskUI(capped);
+      previewEl.value = capped;
+    }
+
+    /**
+     * Empties the extension's internal preview buffer and restores pre-secret Hide/Show state.
+     * Note: Never touches the OS system clipboard (no `clipboardWrite` permission).
+     */
+    function clearPreviewBuffer(): void {
+      restorePreSecretMaskState();
+      previewEl.value = "";
+      showWarning("");
+      syncMaskUI("");
+      updateStats();
     }
 
     function applyPanelTheme(themePref: ThemeMode): void {
@@ -1678,13 +1981,30 @@
     }
 
     previewEl.addEventListener("pointerdown", () => {
-      wantPreviewFocus = true;
+      if (!isPreviewMasked) wantPreviewFocus = true;
     });
     previewEl.addEventListener("mousedown", () => {
+      if (isPreviewMasked) return;
       wantPreviewFocus = true;
       requestAnimationFrame(() => {
-        if (wantPreviewFocus) previewEl.focus();
+        if (wantPreviewFocus && !isPreviewMasked) previewEl.focus();
       });
+    });
+
+    // If the user pastes a password/key directly into `#previewText` (`Ctrl+V`), engage the privacy
+    // mask synchronously BEFORE the browser paints the pasted text.
+    previewEl.addEventListener("paste", (e: ClipboardEvent) => {
+      const pasted = e.clipboardData?.getData("text") || "";
+      if (pasted && looksLikeSecret(pasted)) {
+        secretSessionActive = true;
+        isPreviewMasked = true;
+        wantPreviewFocus = false;
+        syncMaskUI(previewEl.value + pasted);
+        requestAnimationFrame(() => {
+          previewEl.blur();
+          updateStats();
+        });
+      }
     });
 
     // --- Clipboard Grabbing, Keystroke Streaming & Multi-Trigger Stop ---
@@ -1701,6 +2021,7 @@
       const lines = val ? val.split(/\r?\n/).length : 0;
       charCount.textContent = `${val.length.toLocaleString()} / ${MAX_CHARS.toLocaleString()} chars · ${lines} line${lines === 1 ? "" : "s"}`;
       charCount.classList.toggle("meta-limit", val.length >= MAX_CHARS);
+      syncMaskUI();
       syncActionButtons();
     }
 
@@ -1709,13 +2030,12 @@
         const text = await navigator.clipboard.readText();
         if (typeof text !== "string") return;
 
+        applyIncomingPreviewText(text);
         if (text.length > MAX_CHARS) {
-          previewEl.value = text.slice(0, MAX_CHARS);
           showWarning(
             `Clipboard truncated to ${MAX_CHARS.toLocaleString()}-char security cap (copied ${text.length.toLocaleString()} chars). Review the end of your snippet before typing, or use the Airlock/Inbox for larger files.`
           );
         } else {
-          previewEl.value = text;
           showWarning("");
         }
         updateStats();
@@ -1743,6 +2063,15 @@
       syncHostVisibility();
     }
 
+    function togglePanelVisibility(): void {
+      if (!panelVisible || panelMinimized) {
+        hideHud();
+        showPanel(true);
+      } else {
+        hidePanel();
+      }
+    }
+
     function minimizePanel(): void {
       wantPreviewFocus = false;
       panelMinimized = true;
@@ -1762,7 +2091,15 @@
       }
     }
 
+    /**
+     * Aborts countdown or typing immediately while intentionally keeping `previewEl.value` intact
+     * so a user who stops mid-stream never loses their snippet.
+     */
     function stopTyping(reason = "Stopped", broadcast = true): void {
+      if (pendingQuickFireTimer) {
+        clearTimeout(pendingQuickFireTimer);
+        pendingQuickFireTimer = null;
+      }
       const wasBusy = isBusy();
       if (activeAbortController) {
         activeAbortController.abort();
@@ -1846,8 +2183,6 @@
       updateProgress(0, total);
       void safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: true });
 
-      // Track whether `ESC [200~` was opened so `finally` can guarantee sending `ESC [201~` even if
-      // the user hits `Stop (Esc)` mid-paste—preventing a wedged remote Linux terminal.
       let bracketedPasteOpen = false;
 
       try {
@@ -1894,7 +2229,19 @@
         if (!signal.aborted) {
           isTyping = false;
           activeAbortController = null;
-          syncActionButtons();
+
+          // Completion cleanup rules:
+          //  1. Rapid Typing (Quick-Fire) ALWAYS empties the internal captured preview buffer.
+          //  2. Standard Copy-Type empties the preview unless `keepPreviewAfterTyping` is enabled.
+          //  3. Any secret-triggered auto-hide reverts to `baselineMaskMode` once typed.
+          if (useQuickHud || !safeOptions.keepPreviewAfterTyping) {
+            clearPreviewBuffer();
+          } else {
+            restorePreSecretMaskState();
+            syncMaskUI();
+            syncActionButtons();
+          }
+
           syncPillState();
           progressLabel.textContent = "Done";
           if (hudVisible) {
@@ -1911,8 +2258,6 @@
         }
       } finally {
         if (bracketedPasteOpen) {
-          // Pass `null` signal and `0ms` delay so the 6-char closing sequence flushes immediately
-          // on abort, cleanly exiting terminal bracketed-paste mode without running the partial buffer.
           await sendBracketedPasteMarker(target, "[201~", layoutId, 0, null);
         }
       }
@@ -1943,13 +2288,13 @@
       }
 
       if (await blockIfUnsafe(text)) {
-        previewEl.value = text.slice(0, MAX_CHARS);
+        applyIncomingPreviewText(text);
         updateStats();
         return;
       }
 
       if (text.length > MAX_CHARS) {
-        previewEl.value = text.slice(0, MAX_CHARS);
+        applyIncomingPreviewText(text);
         showPanel(false);
         showWarning(
           `Quick-Fire paused: Clipboard has ${text.length.toLocaleString()} chars (max ${MAX_CHARS.toLocaleString()}). Review truncated text below before typing, or use the Airlock/Inbox for large files.`
@@ -1981,7 +2326,9 @@
       }
 
       activeAbortController = null;
-      await startTyping(text, settings, true);
+      const captured = text;
+      text = "";
+      await startTyping(captured, settings, true);
     }
 
     function bindInstantStop(buttonEl: HTMLButtonElement): void {
@@ -1995,7 +2342,26 @@
       buttonEl.addEventListener("click", handler);
     }
 
-    // --- UI Control Listeners (require `e.isTrusted` on interactive clicks) ---
+    // --- UI Control Listeners ---
+
+    btnToggleMask.addEventListener("click", (e: MouseEvent) => {
+      if (!e.isTrusted) return;
+      if (secretSessionActive) {
+        // User override on a suspected secret: toggle current visibility without altering `baselineMaskMode`.
+        isPreviewMasked = !isPreviewMasked;
+      } else {
+        baselineMaskMode = !isPreviewMasked;
+        isPreviewMasked = baselineMaskMode;
+      }
+      syncMaskUI();
+      if (!isPreviewMasked) {
+        wantPreviewFocus = true;
+        previewEl.focus();
+      } else {
+        wantPreviewFocus = false;
+        previewEl.blur();
+      }
+    });
 
     newlineMode.addEventListener("change", (e: Event) => {
       if (!e.isTrusted) return;
@@ -2016,18 +2382,21 @@
       if (previewEl.value.length < MAX_CHARS) {
         showWarning("");
       }
+      if (previewEl.value.length === 0 && secretSessionActive) {
+        restorePreSecretMaskState();
+      }
       updateStats();
     });
 
     btnClear.addEventListener("click", (e: MouseEvent) => {
       if (!e.isTrusted) return;
-      previewEl.value = "";
-      showWarning("");
+      clearPreviewBuffer();
       overlayEl.classList.remove("visible");
-      updateStats();
       syncHostVisibility();
-      wantPreviewFocus = true;
-      previewEl.focus();
+      if (!isPreviewMasked) {
+        wantPreviewFocus = true;
+        previewEl.focus();
+      }
     });
 
     async function sendEnterToVm(shiftKey = false): Promise<void> {
@@ -2155,6 +2524,47 @@
       applyPanelTheme(settings.theme);
     }
 
+    /**
+     * Discriminates single-click vs. double-click on the browser toolbar icon:
+     *  - Busy typing/counting down -> 1st click stops immediately (`0ms`).
+     *  - Quick-Fire ON -> single-click starts Quick-Fire (`280ms`); double-click cancels it and toggles panel.
+     *  - Quick-Fire OFF -> single-click toggles panel (`0ms`); 2nd click within `320ms` is absorbed so
+     *    double-clicking also toggles the panel cleanly without flickering open-then-closed.
+     */
+    function handleToolbarClick(incomingSettings?: Partial<ExtensionSettings>): ExtensionMessageResponse {
+      if (incomingSettings) {
+        settings = sanitizeSettings(settings, incomingSettings);
+        syncControlsFromSettings();
+      }
+
+      if (isBusy()) {
+        stopTyping("Stopped");
+        return { stopped: true };
+      }
+
+      if (settings.quickFire) {
+        if (pendingQuickFireTimer !== null) {
+          clearTimeout(pendingQuickFireTimer);
+          pendingQuickFireTimer = null;
+          togglePanelVisibility();
+          return { visible: panelVisible };
+        }
+        pendingQuickFireTimer = setTimeout(() => {
+          pendingQuickFireTimer = null;
+          void triggerQuickFire();
+        }, TOOLBAR_DOUBLE_CLICK_MS);
+        return { started: true };
+      }
+
+      const now = performance.now();
+      if (now - lastPanelToggleAt < 320) {
+        return { visible: panelVisible };
+      }
+      lastPanelToggleAt = now;
+      togglePanelVisibility();
+      return { visible: panelVisible };
+    }
+
     if (isContextValid()) {
       try {
         api.storage.onChanged.addListener((changes, area) => {
@@ -2186,6 +2596,11 @@
             return false;
           }
 
+          if (msg.action === "TOOLBAR_CLICK") {
+            sendResponse(handleToolbarClick(msg.settings));
+            return false;
+          }
+
           if (msg.action === "TOGGLE_PANEL") {
             if (isBusy()) {
               stopTyping("Stopped");
@@ -2196,12 +2611,7 @@
               settings = sanitizeSettings(settings, msg.settings);
               syncControlsFromSettings();
             }
-            if (!panelVisible || panelMinimized) {
-              hideHud();
-              showPanel(true);
-            } else {
-              hidePanel();
-            }
+            togglePanelVisibility();
             sendResponse({ visible: panelVisible });
             return false;
           }
@@ -2245,6 +2655,7 @@
         }
 
         syncControlsFromSettings();
+        syncMaskUI();
         updateStats();
 
         await safeSendMessage({ action: "BASTION_READY" });

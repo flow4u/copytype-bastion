@@ -20,6 +20,7 @@
     keyboardLayout: "us-intl",
     newlineMode: "windows-crlf",
     autoShowPanel: true,
+    keepPreviewAfterTyping: false,
     quickFire: false,
     quickFireCountdownSec: 2,
     theme: "system"
@@ -69,6 +70,10 @@
         : DEFAULT_SETTINGS.newlineMode,
       autoShowPanel:
         typeof src.autoShowPanel === "boolean" ? src.autoShowPanel : DEFAULT_SETTINGS.autoShowPanel,
+      keepPreviewAfterTyping:
+        typeof src.keepPreviewAfterTyping === "boolean"
+          ? src.keepPreviewAfterTyping
+          : DEFAULT_SETTINGS.keepPreviewAfterTyping,
       quickFire: typeof src.quickFire === "boolean" ? src.quickFire : DEFAULT_SETTINGS.quickFire,
       quickFireCountdownSec: clampInt(
         src.quickFireCountdownSec,
@@ -298,9 +303,11 @@
     }
 
     const settings = await getSanitizedSettings();
-    const action = settings.quickFire ? "QUICK_FIRE_TYPE" : "TOGGLE_PANEL";
     try {
-      await api.tabs.sendMessage(tab.id, { action, settings });
+      // Forward toolbar click to `content.ts`, which discriminates single-click vs. double-click:
+      //  - Quick-Fire ON:  single-click -> Quick-Fire, double-click -> Toggle preview panel
+      //  - Quick-Fire OFF: single-click or double-click -> Toggle preview panel (debounced)
+      await api.tabs.sendMessage(tab.id, { action: "TOOLBAR_CLICK", settings });
     } catch {
       // Ignore if Bastion frame is still initializing
     }

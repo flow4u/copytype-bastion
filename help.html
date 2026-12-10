@@ -239,7 +239,7 @@
   </nav>
 
   <div class="notice">
-    <strong>Zero Access Outside Bastion:</strong> CopyType Bastion <strong>only wakes up inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>) on Chrome, Edge, and Firefox. It has zero permissions on <code>portal.azure.com</code>, your email, or any other website, makes zero internet connections, and never saves your clipboard text.
+    <strong>Official-Stores-Only &amp; Zero Access Outside Bastion:</strong> CopyType Bastion is published and installed <strong>exclusively via official browser stores</strong> (<strong>Chrome Web Store</strong>, <strong>Microsoft Edge Add-ons</strong>, and <strong>Mozilla Firefox Add-ons</strong>—keeping Browser Developer Mode off). It <strong>only wakes up inside active Azure Bastion sessions</strong> (<code>https://*.bastion.azure.com/*</code>), has zero permissions on <code>portal.azure.com</code> or any other website, makes zero internet connections, and never saves your clipboard text.
   </div>
 
   <div class="repo-banner">
@@ -265,8 +265,9 @@
       <li><strong>Check &amp; Edit the Preview Box (Up to 20,000 Characters):</strong>
         <ul>
           <li>Click <strong>Grab</strong> to pull your latest copied text into the preview box (you can also click right inside the box to type, fix a typo, or paste directly).</li>
-          <li>Click <strong>Clear</strong> anytime to empty the preview box.</li>
-          <li>Need to import a huge dataset or script over 20,000 characters? Use your workspace's official <strong>Inbox / Airlock</strong> file upload instead.</li>
+          <li><strong>Privacy Hide / Show &amp; Automatic Password Shield:</strong> Click <strong>🙈 Hide</strong> / <strong>👁 Show</strong> above the preview box anytime to mask text from shoulder-surfing. If your clipboard looks like a password, API token, or private key, CopyType <strong>automatically hides it before a single character appears on screen</strong> (you can click <strong>👁 Show (Override)</strong> if you want to inspect it, and once typed it automatically returns to your previous Hide/Show setting).</li>
+          <li><strong>Auto-Cleared When Done:</strong> By default, the preview box automatically empties as soon as typing finishes (and always empties after Quick-Fire), while <strong>stopping mid-stream keeps your text</strong> so you never lose your work.</li>
+          <li>Click <strong>Clear</strong> anytime to empty the preview box manually. Need to import a huge dataset or script over 20,000 characters? Use your workspace's official <strong>Inbox / Airlock</strong> file upload instead.</li>
         </ul>
       </li>
       <li><strong>Click Inside the Remote VM &amp; Press Copy-Type:</strong>
@@ -284,7 +285,7 @@
           <li>Click the <strong>CopyType Bastion</strong> icon on your browser toolbar.</li>
         </ul>
       </li>
-      <li><strong>Move, Minimize, or Switch Light/Dark Mode:</strong> Drag the top bar anywhere on screen (double-click the top bar to snap back to top-right), click <code>–</code> to shrink it into a small pill, or click <code>☀</code> / <code>☾</code> to switch between Light and Dark themes.</li>
+      <li><strong>Move, Minimize, Toggle Toolbar, or Switch Light/Dark Mode:</strong> Drag the top bar anywhere on screen (double-click the top bar to snap back to top-right), click <code>–</code> to shrink it into a small pill, <strong>double-click the CopyType toolbar icon</strong> anytime to show/hide the panel (even when Quick-Fire Mode is on!), or click <code>☀</code> / <code>☾</code> to switch between Light and Dark themes.</li>
     </ol>
   </div>
 
@@ -339,7 +340,8 @@
     <ul>
       <li><strong>Wrong Symbols Typing (like <code>"</code>, <code>@</code>, or <code>\</code>)?</strong> Pick your local keyboard under <strong>Keyboard Layout</strong> (or click <strong>Auto-Detect</strong> in Settings). Supports <strong>US International</strong> (default, automatically presses Space after dead keys like <code>'</code>, <code>"</code>, <code>`</code>, <code>~</code>, <code>^</code>), <strong>US QWERTY, Dutch (NL), UK, German (QWERTZ), French (AZERTY), Spanish, and Nordic</strong>.</li>
       <li><strong>Characters Skipping on a Slow Connection?</strong> Increase <strong>Typing Speed</strong> from <code>25ms</code> to <code>40ms–60ms</code>. On fast connections, lower it to <code>0ms–10ms</code>.</li>
-      <li><strong>Quick-Fire Mode:</strong> Prefer one click without a preview box? Enable Quick-Fire in Settings: clicking the toolbar icon counts down briefly and types your clipboard with a small <strong>Stop (Esc)</strong> bar. If your clipboard is over 20,000 characters, it safely pauses and opens the preview instead of typing half a file.</li>
+      <li><strong>Keep Text in Preview (Optional):</strong> By default, CopyType empties the preview box once typing finishes (stopping mid-stream keeps it). Turn on <strong>Keep text in Clipboard Preview after typing finishes</strong> if you plan to type the same snippet repeatedly.</li>
+      <li><strong>Quick-Fire Mode &amp; Double-Click Panel Toggle:</strong> Prefer one click without a preview box? Enable Quick-Fire in Settings: <strong>single-clicking</strong> the toolbar icon counts down briefly, types your clipboard with a small <strong>Stop (Esc)</strong> bar, and empties the captured buffer when done—while <strong>double-clicking</strong> the toolbar icon shows or hides the preview panel anytime. If your clipboard is over 20,000 characters, Quick-Fire safely pauses and opens the preview instead of typing half a file.</li>
       <li><strong>Automatic Dangerous-Command Blocker (Paste Guard):</strong> Before typing a single key, CopyType scans text for catastrophic Linux/Windows commands (wiping drives, deleting <code>/</code> or <code>C:\Windows</code>, fork bombs, piping untrusted web scripts into <code>bash</code> or PowerShell <code>iex</code>) <em>and</em> hidden website "Pastejacking" tricks (invisible terminal <code>ESC</code>/backspace bytes or Trojan-Source backwards text). If detected, typing is blocked with a clear explanation—while normal commands like <code>Remove-Item .\temp.csv</code> or <code>del C:\temp\run.log</code> work without interruption.</li>
     </ul>
   </div>
@@ -348,8 +350,9 @@
     <h2>5. Security Impact Assessment (SIA) &amp; Objective Security Rating</h2>
 
     <div class="score-box">
-      <strong>Objective Security Posture Score: <span class="tag-ok">9.0 / 10</span> (Store-Signed, Hardened Architecture)</strong><br />
-      <strong>In simple terms:</strong> CopyType cannot leak data out of your VM (<strong>10/10 on confidentiality/egress</strong>), cannot talk to the internet, is cryptographically signed through official browser extension stores, and seals its UI from web pages. The remaining <strong>1.0 point</strong> reflects honest real-world limits shared by <em>all</em> keyboard tools: pattern filters cannot catch every creatively rewritten command, and CopyType trusts whatever you intentionally copied onto your own laptop's clipboard.
+      <strong>Objective Security Posture Score: <span class="tag-ok">9.0 / 10</span> (Explicit Assumption: Installed Exclusively From Official Browser Stores)</strong><br />
+      <strong>Explicit Distribution Assumption:</strong> This assessment assumes CopyType Bastion is distributed and installed <strong>only via official browser stores</strong> (Chrome Web Store, Microsoft Edge Add-ons, and Mozilla Firefox Add-ons) with cryptographic signature verification active and Browser Developer Mode disabled.<br />
+      <strong>In simple terms:</strong> CopyType cannot leak data out of your VM (<strong>10/10 on confidentiality/egress</strong>), cannot talk to the internet, seals its UI from web pages, auto-hides suspected passwords/keys before they render, and empties the preview box as soon as typing completes. The remaining <strong>1.0 point</strong> reflects honest real-world limits shared by <em>all</em> keyboard tools: pattern filters cannot catch every creatively rewritten command (<code>-0.7</code>), and CopyType trusts whatever you intentionally copied onto your own laptop's clipboard (<code>-0.3</code>).
     </div>
 
     <h3>Comparison: Native Clipboard vs. Unmanaged DIY Tools vs. CopyType Bastion</h3>
@@ -389,6 +392,12 @@
             <td><span class="tag-ok">GUARDED</span> — Fail-closed Paste Guard (blocks wipes, ClickFix <code>| iex</code>, hidden <code>ESC</code>/Bidi Pastejacking) + editable preview &amp; <code>Stop (Esc)</code></td>
           </tr>
           <tr>
+            <td><strong>Password &amp; Screen-Share Exposure</strong></td>
+            <td>Masked only if target VM prompt hides input</td>
+            <td><span class="tag-risk">HIGH</span> — Macro/preview boxes often show copied secrets in cleartext and retain buffers</td>
+            <td><span class="tag-ok">SHIELDED</span> — Zero-frame pre-render auto-hide for suspected passwords/keys (opaque, non-blur shield) + manual <code>Hide</code> + default post-typing wipe</td>
+          </tr>
+          <tr>
             <td><strong>Browser &amp; Token Exposure</strong></td>
             <td>None (native platform feature)</td>
             <td><span class="tag-risk">HIGH</span> — Often demands <code>&lt;all_urls&gt;</code>, <code>activeTab</code>, or unsigned binaries</td>
@@ -401,9 +410,10 @@
     <h3>Technical Controls &amp; Hardening Verification (For CISOs, DPOs &amp; Penetration Testers)</h3>
     <ul>
       <li><strong>Zero Confidentiality / Egress Channel:</strong> Requests <code>["scripting", "storage", "clipboardRead", "contextMenus"]</code> and <code>host_permissions: ["https://*.bastion.azure.com/*"]</code>. Notably omits <code>clipboardWrite</code>, <code>tabs</code>, <code>activeTab</code>, <code>tabCapture</code>, <code>desktopCapture</code>, and <code>&lt;all_urls&gt;</code>. Even clicking the toolbar icon on <code>portal.azure.com</code> or another tab grants zero host access outside <code>*.bastion.azure.com</code>.</li>
-      <li><strong>Strict Network Airgap &amp; Ephemeral Memory:</strong> Enforces <code>content_security_policy.extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self';"</code>. Zero external <code>fetch</code>/<code>XMLHttpRequest</code>/<code>WebSocket</code> calls exist in the codebase, and clipboard contents are never written to <code>storage.sync</code>, <code>storage.local</code>, or <code>localStorage</code>.</li>
-      <li><strong>DOM, IPC &amp; Clickjacking Hardening:</strong>
+      <li><strong>Strict Network Airgap, Pre-Render Secret Shield &amp; Ephemeral Auto-Wipe:</strong> Enforces <code>content_security_policy.extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self';"</code> with zero external network calls. Suspected passwords, tokens, and private keys are masked before <code>#previewText</code> paints a single frame, and captured text is automatically wiped from memory once typing completes by default (unconditionally after Quick-Fire, while kept if stopped mid-stream). Clipboard contents are never written to <code>storage.sync</code>, <code>storage.local</code>, or <code>localStorage</code>.</li>
+      <li><strong>DOM, Visual Privacy, IPC &amp; Clickjacking Hardening:</strong>
         <ul>
+          <li><em>Zero-Frame Pre-Render Credential Shield:</em> Because auto-grabbing a clipboard password into a visible preview box would expose secrets during Teams/Zoom screen-shares, recordings, or shoulder-surfing, <code>looksLikeSecret()</code> inspects text <em>before</em> setting <code>previewEl.value</code> (and on direct <code>paste</code>) and engages an opaque overlay + <code>color: transparent</code> (avoiding mathematically reversible CSS <code>blur()</code> and WebKit-only <code>-webkit-text-security</code>, which fails on <code>&lt;textarea&gt;</code> in Firefox). Includes user override, automatic post-typing buffer wipe, and prior <code>Hide</code>/<code>Show</code> restoration. <em>(Note: heuristic detection covers structured keys/tokens, credential assignments, complex passwords, and passphrases—use manual <code>🙈 Hide</code> for non-standard low-entropy secrets.)</em></li>
           <li><em>Closed Shadow DOM (<code>mode: "closed"</code>):</em> Seals <code>#previewText</code> and the Paste Guard modal so Main-World scripts on the host page get <code>host.shadowRoot === null</code> and cannot snoop staged clipboard snippets or dismiss security warnings.</li>
           <li><em>Trusted Gesture Verification (<code>event.isTrusted</code>):</em> Interactive buttons (<code>Grab</code>, <code>Copy-Type</code>, <code>Enter</code>, <code>Stop</code>, Settings) reject synthetic DOM click events dispatched by scripts.</li>
           <li><em>Anti-Framing Guard:</em> <code>theme.ts</code> aborts rendering if <code>window.top !== window.self</code>, preventing Clickjacking against <code>options.html</code> inside cross-origin iframes.</li>

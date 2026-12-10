@@ -4,7 +4,7 @@
 
 **CopyType Bastion** is a hardened, zero-dependency browser extension for **Google Chrome, Microsoft Edge, and Mozilla Firefox** that types text from your local clipboard into **Azure Bastion** HTML5 remote sessions (Windows RDP & Linux SSH) one keystroke at a time.
 
-> **Zero Access Outside Bastion:** CopyType Bastion **only wakes up inside active Azure Bastion sessions** (`https://*.bastion.azure.com/*`). It has zero permissions on `portal.azure.com`, your email, or any other website (no `activeTab` or `<all_urls>`), makes zero internet connections, and never saves your clipboard text.
+> **Zero Access Outside Bastion & Official-Stores-Only Distribution:** CopyType Bastion is distributed **exclusively through official browser extension stores** (**Chrome Web Store**, **Microsoft Edge Add-ons**, and **Mozilla Firefox Add-ons**) so browsers cryptographically verify every release and end users keep Browser Developer Mode **OFF**. It **only wakes up inside active Azure Bastion sessions** (`https://*.bastion.azure.com/*`), has zero permissions on `portal.azure.com` or any other website, makes zero internet connections, and never saves your clipboard text.
 
 ---
 
@@ -22,18 +22,20 @@ The catch? Typing a 50-line R script, SQL query, PowerShell command, or complex 
 
 ---
 
-## 2. Quick Install
+## 2. Installation (Official Browser Stores Only)
 
-### For Everyday Users (No Coding Required)
-1. Download this repository: click the green **Code** button on [github.com/flow4u/copytype-bastion](https://github.com/flow4u/copytype-bastion) $\rightarrow$ **Download ZIP**, and unzip the folder onto your computer.
-   * *Chromebook (Linux / Crostini) tip:* Place the unzipped folder inside ChromeOS `My Files/Downloads` rather than `Linux files` so Chrome's background worker stays active across container sleep.
-2. Load it into your browser:
-   * **Google Chrome:** Go to `chrome://extensions` $\rightarrow$ turn on **Developer mode** (top-right) $\rightarrow$ click **Load unpacked** $\rightarrow$ pick the unzipped folder.
-   * **Microsoft Edge:** Go to `edge://extensions` $\rightarrow$ turn on **Developer mode** $\rightarrow$ click **Load unpacked** $\rightarrow$ pick the unzipped folder.
-   * **Mozilla Firefox (140+):** Go to `about:debugging#/runtime/this-firefox` $\rightarrow$ click **Load Temporary Add-on** $\rightarrow$ pick `manifest.json`.
-3. Click the puzzle-piece icon in your browser toolbar and **pin CopyType Bastion**.
+### For Everyday Users & Enterprise Rollouts
+CopyType Bastion is intended to be installed **only from official, cryptographically signed browser extension stores** (keeping Browser Developer Mode turned **OFF** on user workstations):
+1. Install **CopyType Bastion** from your browser's official store:
+   * **Google Chrome:** Install from the **Chrome Web Store**
+   * **Microsoft Edge:** Install from **Microsoft Edge Add-ons**
+   * **Mozilla Firefox (140+):** Install from **Mozilla Firefox Add-ons (AMO)**
+   * *(Enterprise IT / MDM administrators can pin or force-install the official store extension ID via standard browser `ExtensionSettings` / `ExtensionInstallAllowlist` policies.)*
+2. Click the puzzle-piece icon in your browser toolbar and **pin CopyType Bastion**.
 
-### For Developers & Security Auditors (Strict TypeScript Self-Build)
+### Reproducible Source Build (For Developers & CISO Code Audits Only)
+> *Note: Local compilation is provided strictly for extension development and independent CISO / security-officer verification that the official store package matches this repository byte-for-byte—end users should always install from the official stores above.*
+
 Written in **strict TypeScript (`src/*.ts`)** with **zero runtime npm dependencies**, no bundlers, and no minifiers (`tsc` emits 1-to-1 readable, commented ES2022 JavaScript):
 
 ```bash
@@ -51,7 +53,9 @@ git diff --exit-code   # Confirms committed .js and icons match TypeScript sourc
 1. **Connect to Your Bastion VM:** Open your Windows RDP or Linux SSH session (`*.bastion.azure.com`). The toolbar icon shows green **`ON`** (or blue **`⚡`** in Quick-Fire mode), and the floating panel appears at the top-right (leaving the Windows Start bar and clock clear).
 2. **Prepare Your Text (Up to 20,000 Characters):**
    * Copy text locally (`Ctrl+C` / `Cmd+C`) and click **Grab**, or click directly inside the **Clipboard Preview** box to type, edit, or paste.
-   * Click **Clear** anytime to empty the preview box. *(For large files over 20,000 characters, use your workspace's official **Inbox / Airlock** upload.)*
+   * **Privacy Hide/Show & Automatic Password Shield:** Click **`🙈 Hide` / `👁 Show`** above the preview anytime to mask sensitive text on screen. If your clipboard smells like a password, API token, or SSH/PEM key, CopyType **automatically hides it before it renders** (click **`👁 Show (Override)`** if you want to check it; once typed, the preview returns to your previous Hide/Show mode).
+   * **Auto-Emptied After Typing:** By default, the preview automatically empties once typing completes (and always empties after Quick-Fire), while **stopping mid-stream keeps your text**. You can enable *"Keep text in Clipboard Preview after typing finishes"* in Settings if you repeat the same snippet often.
+   * *(For large files over 20,000 characters, use your workspace's official **Inbox / Airlock** upload.)*
 3. **Click Inside the VM & Type:**
    * Click inside the remote app (PowerShell, Notepad, RStudio, VS Code, or Linux SSH terminal) where you want text typed.
    * Click **Copy-Type** (or press `Ctrl+Enter` / `Cmd+Enter` inside the preview box).
@@ -61,7 +65,7 @@ git diff --exit-code   # Confirms committed .js and icons match TypeScript sourc
    * Click the red **`■ Stop (Esc)`** button in the panel or Quick-Fire bar,
    * Click the red **`Stop Typing (Esc)`** minimized pill, or
    * Click the **CopyType Bastion** browser toolbar icon.
-5. **Customize:** Click **`☀` / `☾`** for Light or Dark mode, drag the header to move the panel (double-click header to reset), or click **`⚙`** to adjust typing speed (`0ms–100ms`), keyboard layout (**Auto-Detect** supported for US International, US QWERTY, Dutch, UK, German QWERTZ, French AZERTY, Spanish, and Nordic), or **Quick-Fire Mode**.
+5. **Customize & Quick-Fire:** Click **`☀` / `☾`** for Light or Dark mode, drag the header to move the panel (double-click header to reset), or click **`⚙`** to adjust typing speed (`0ms–100ms`), keyboard layout (**Auto-Detect** supported for US International, US QWERTY, Dutch, UK, German QWERTZ, French AZERTY, Spanish, and Nordic), or **Quick-Fire Mode** (single-click toolbar icon = Quick-Fire; **double-click toolbar icon** = show/hide preview panel).
 
 ---
 
@@ -82,9 +86,10 @@ Pressing a plain `Enter` key at the end of every line behaves differently depend
 
 > **Full CISO & Stakeholder Report:** See **[SECURITY.md](SECURITY.md)** for the complete domain-by-domain scoring rubric, trust-boundary diagram, Pastejacking/IPC hardening breakdown, and reproducible audit steps.
 
-### Objective Security Score: **9.0 / 10** *(Store-Signed, Hardened Architecture)*
+### Objective Security Score: **9.0 / 10** *(Assumes Official-Stores-Only Installation)*
 
-* **For Non-Technical Readers:** On preventing data leaks out of your secure VM, CopyType is **10/10**—it physically has no way to read files, clipboard data, or screen images from the remote computer, cannot connect to the internet, and is cryptographically verified when installed from official browser stores. Why **9.0/10** overall instead of 10/10? Because no honest security tool claims perfection: its built-in dangerous-command blocker catches common accidents and website traps, but a skilled user who *wants* to type a harmful command into their own VM can reword it (`-0.7`), and like your physical keyboard, it trusts your local laptop's clipboard when you click Grab (`-0.3`).
+* **Explicit Distribution Assumption:** This security assessment and its **9.0 / 10** rating explicitly assume CopyType Bastion is published and installed **exclusively from official browser stores** (**Chrome Web Store**, **Microsoft Edge Add-ons**, and **Mozilla Firefox Add-ons**), ensuring cryptographic signature enforcement and keeping Browser Developer Mode disabled on user endpoints.
+* **For Non-Technical Readers:** On preventing data leaks out of your secure VM, CopyType is **10/10**—it physically has no way to read files, clipboard data, or screen images from the remote computer, cannot connect to the internet, automatically hides suspected passwords/keys on screen before they render, and empties the preview box as soon as typing completes. Why **9.0/10** overall instead of 10/10? Because no honest security tool claims perfection: its built-in dangerous-command blocker catches common accidents and website traps, but a skilled user who *wants* to type a harmful command into their own VM can reword it (`-0.7`), and like your physical keyboard, it trusts your local laptop's clipboard when you click Grab (`-0.3`).
 
 ### Risk Comparison Matrix
 
@@ -94,6 +99,7 @@ Pressing a plain `Enter` key at the end of every line behaves differently depend
 | **Data Leak Out (Egress)** | **HIGH** — Instant bulk copy out of VM, bypassing Outbox | **MED–HIGH** — Unvetted add-ons/macros can scrape screens or log keys | **NONE** — Cannot read VM clipboard, files, or `<canvas>` pixels |
 | **Code / Snippet In (Ingress)** | Unlimited instant paste | Unbounded script/macro injection | **Hard-capped at 20,000 chars** (~20 KB ceiling + keystroke pacing) |
 | **Harmful Commands & Pastejacking** | **UNFILTERED** — Pastes hidden ANSI escapes & destructive commands verbatim | **UNFILTERED** — Blindly types raw clipboard with no check, preview, or clean stop | **GUARDED** — Fail-closed Paste Guard (blocks wipes, ClickFix `\| iex`, hidden `ESC`/Bidi Pastejacking) + editable preview & `Stop (Esc)` |
+| **Password / Screen-Share Exposure** | Masked only if target prompt masks input | **HIGH** — Often displays copied secrets in cleartext UI and leaves them in memory | **SHIELDED** — Zero-frame pre-render auto-hide for suspected passwords/keys + manual `Hide` toggle + default post-typing buffer wipe |
 | **Browser Attack Surface** | None (native Azure feature) | **HIGH** — `<all_urls>`, `activeTab`, unsigned `.exe` tools, or Dev Mode | **MINIMAL** — `https://*.bastion.azure.com/*` only; no `activeTab`; `connect-src 'self'`; `0` deps |
 
 ### Technical Architecture & Hardening Controls (For CISOs, DPOs & Penetration Testers)
@@ -101,8 +107,10 @@ Pressing a plain `Enter` key at the end of every line behaves differently depend
 1. **Strict Least-Privilege Manifest (Zero Non-Bastion Access):**
    * Requests only `["scripting", "storage", "clipboardRead", "contextMenus"]` and `host_permissions: ["https://*.bastion.azure.com/*"]`.
    * Explicitly omits `clipboardWrite`, `tabs`, `activeTab`, `tabCapture`, `desktopCapture`, and `<all_urls>`. Even `https://portal.azure.com/*` is outside scope so the extension cannot inspect Azure IAM blades or management tokens.
-2. **Network Airgap & Zero Clipboard Persistence:**
-   * Enforces `content_security_policy.extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self';"`. Zero external network requests exist anywhere in the codebase. Clipboard strings live solely in ephemeral content-script closure memory and are never written to `storage.sync`, `storage.local`, or `localStorage`.
+2. **Network Airgap, Pre-Render Secret Shield & Post-Typing Wipe:**
+   * Enforces `content_security_policy.extension_pages: "script-src 'self'; object-src 'none'; connect-src 'self';"` with zero external network requests.
+   * **Visual Credential Protection (Screen-Share & Shoulder-Surfing Defense):** `looksLikeSecret()` evaluates clipboard text *before* populating `#previewText` (and synchronously on `paste`), activating an opaque privacy shield (not reversible CSS `blur()` or WebKit-only `-webkit-text-security`) so copied passwords, PATs, SAS tokens, and SSH/PEM keys never flash in cleartext for even one frame.
+   * **Ephemeral Buffer Hygiene:** Automatically wipes `#previewText` upon typing completion by default (and unconditionally after Quick-Fire, while preserving text on user `Stop`), restores prior `Hide`/`Show` state, and never writes clipboard data to `storage.sync`, `storage.local`, or `localStorage`. *(Heuristic limitation: low-entropy single-word passwords without symbols/digits/assignment context may not auto-trigger; use manual **`🙈 Hide`** during screen-shares if needed.)*
 3. **Closed Shadow DOM, `isTrusted` Gestures & Anti-Framing Defense:**
    * **Closed Shadow Root (`mode: "closed"`):** `host.shadowRoot` evaluates to `null` in the host page's Main World, preventing compromised page scripts or third-party scripts from reading `#previewText` or manipulating the Paste Guard modal.
    * **Trusted User Activation (`event.isTrusted`):** Sensitive UI buttons (`Grab`, `Copy-Type`, `Enter`, `Stop`, Settings) ignore synthetic untrusted DOM events.

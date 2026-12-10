@@ -347,10 +347,18 @@
       <input type="checkbox" id="autoShowPanel" />
     </div>
 
+    <div class="row" id="keepPreviewRow">
+      <div class="row-info">
+        <label for="keepPreviewAfterTyping">Keep text in Clipboard Preview after typing finishes</label>
+        <div class="desc">Off by default: empties the preview box once typing completes (stopping mid-stream always keeps your text).</div>
+      </div>
+      <input type="checkbox" id="keepPreviewAfterTyping" />
+    </div>
+
     <div class="row">
       <div class="row-info">
         <label for="quickFire">Quick-Fire Mode (One-Click Toolbar Icon)</label>
-        <div class="desc">Clicking the toolbar icon grabs your clipboard (up to 20,000 chars) and types it with a floating Stop (Esc) bar. Oversized clipboards pause for preview.</div>
+        <div class="desc">Single-clicking the toolbar icon grabs your clipboard (up to 20,000 chars), types it, and clears the captured buffer when done. Double-click the toolbar icon anytime to show/hide the preview panel.</div>
       </div>
       <input type="checkbox" id="quickFire" />
     </div>
