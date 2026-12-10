@@ -33,7 +33,8 @@
     newlineMode: "linux-lf",
     autoShowPanel: true,
     quickFire: false,
-    quickFireCountdownSec: 2
+    quickFireCountdownSec: 2,
+    theme: "system"
   };
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -44,6 +45,7 @@
   let panelMinimized = false;
   let hudVisible = false;
   let hudDismissTimer = null;
+  let enterFeedbackTimer = null;
   let lastFocusedTarget = null;
   let safetyRulesPromise = null;
 
@@ -60,11 +62,23 @@
   }
 
   async function safeSendMessage(payload) {
-    if (!isContextValid()) return;
+    if (!isContextValid()) return null;
     try {
-      await api.runtime.sendMessage(payload);
+      return await api.runtime.sendMessage(payload);
     } catch {
       // Context invalidated or background sleeping
+      return null;
+    }
+  }
+
+  async function openExtensionPage(action, fallbackFile) {
+    const res = await safeSendMessage({ action });
+    if (res?.ok) return;
+    if (!isContextValid()) return;
+    try {
+      window.open(api.runtime.getURL(fallbackFile), "_blank", "noopener");
+    } catch {
+      // Ignore if blocked
     }
   }
 
@@ -75,6 +89,28 @@
     } catch {
       // Context invalidated
     }
+  }
+
+  async function safeLocalSet(obj) {
+    if (!isContextValid() || !api.storage?.local) return;
+    try {
+      await api.storage.local.set(obj);
+    } catch {
+      // Ignore local storage errors
+    }
+  }
+
+  function getSystemScheme() {
+    try {
+      return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
+    } catch {
+      return "dark";
+    }
+  }
+
+  function resolveEffectiveTheme(themePref) {
+    if (themePref === "light" || themePref === "dark") return themePref;
+    return getSystemScheme();
   }
 
   function abortableSleep(ms, signal) {
@@ -119,8 +155,9 @@
 
   function findSessionInput(doc) {
     return (
-      doc.querySelector("textarea[class*='clipboard'], textarea[aria-hidden='true'], textarea.inputarea") ||
-      doc.querySelector("canvas")
+      doc.querySelector(
+        "textarea.xterm-helper-textarea, textarea[class*='clipboard'], textarea[aria-hidden='true'], textarea.inputarea"
+      ) || doc.querySelector("canvas")
     );
   }
 
@@ -166,6 +203,7 @@
     const evt = new KeyboardEvent(type, {
       key: keySpec.key,
       code: keySpec.code || "",
+      location: 0,
       keyCode,
       which: keyCode,
       charCode: type === "keypress" ? keyCode : 0,
@@ -218,6 +256,15 @@
     }
   }
 
+  async function typeResolvedChar(target, ch, layoutId, delayMs, signal) {
+    if (signal?.aborted) return;
+    const spec = window.BastionKeymap.resolveKey(ch, layoutId);
+    await typeSingleKey(target, spec, delayMs, signal);
+    if (!signal?.aborted && spec.needsDeadKeySpace) {
+      await typeSingleKey(target, { key: " ", code: "Space", keyCode: 32 }, delayMs, signal);
+    }
+  }
+
   async function sendEnter(target, mode, delayMs, signal) {
     if (signal?.aborted) return;
     if (mode === "soft-shift-enter") {
@@ -227,12 +274,12 @@
     }
   }
 
-  // --- Floating Shadow DOM UI ---
+  // --- Floating Shadow DOM UI (Default Top-Right so Windows RDP taskbar/clock stays clear) ---
   const host = document.createElement("div");
   host.id = "copytype-bastion-host";
   Object.assign(host.style, {
     position: "fixed",
-    bottom: "20px",
+    top: "56px",
     right: "20px",
     zIndex: "2147483647",
     display: "none"
@@ -243,19 +290,105 @@
   shadow.innerHTML = `
     <style>
       :host {
+        color-scheme: light dark;
+        --bg-panel: rgba(255, 255, 255, 0.97);
+        --bg-header: #f1f5f9;
+        --bg-control: #ffffff;
+        --bg-control-hover: #e2e8f0;
+        --border: #cbd5e1;
+        --border-strong: #94a3b8;
+        --text: #0f172a;
+        --text-muted: #475569;
+        --brand: #0284c7;
+        --brand-hover: #0369a1;
+        --brand-text: #0369a1;
+        --brand-soft: rgba(2, 132, 199, 0.1);
+        --brand-soft-hover: rgba(2, 132, 199, 0.18);
+        --brand-border: rgba(2, 132, 199, 0.36);
+        --warn-bg: #fffbeb;
+        --warn-border: #f59e0b;
+        --warn-text: #92400e;
+        --dialog-bg: #ffffff;
+        --dialog-border: #dc2626;
+        --dialog-title: #991b1b;
+        --shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+        --scroll-thumb: #94a3b8;
+        --scroll-track: #f1f5f9;
+
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         font-size: 13px;
-        color: #f8fafc;
+        color: var(--text);
+        accent-color: var(--brand);
       }
+
+      @media (prefers-color-scheme: dark) {
+        :host(:not([data-theme="light"])) {
+          --bg-panel: rgba(15, 23, 42, 0.96);
+          --bg-header: #1e293b;
+          --bg-control: #1e293b;
+          --bg-control-hover: #273549;
+          --border: #334155;
+          --border-strong: #475569;
+          --text: #f8fafc;
+          --text-muted: #94a3b8;
+          --brand: #0ea5e9;
+          --brand-hover: #0284c7;
+          --brand-text: #38bdf8;
+          --brand-soft: rgba(14, 165, 233, 0.14);
+          --brand-soft-hover: rgba(14, 165, 233, 0.24);
+          --brand-border: rgba(56, 189, 248, 0.4);
+          --warn-bg: rgba(245, 158, 11, 0.14);
+          --warn-border: rgba(245, 158, 11, 0.45);
+          --warn-text: #fde68a;
+          --dialog-bg: #111827;
+          --dialog-border: #7f1d1d;
+          --dialog-title: #fecaca;
+          --shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+          --scroll-thumb: #64748b;
+          --scroll-track: #0f172a;
+        }
+      }
+
+      :host([data-theme="light"]) {
+        color-scheme: light;
+      }
+
+      :host([data-theme="dark"]) {
+        color-scheme: dark;
+        --bg-panel: rgba(15, 23, 42, 0.96);
+        --bg-header: #1e293b;
+        --bg-control: #1e293b;
+        --bg-control-hover: #273549;
+        --border: #334155;
+        --border-strong: #475569;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+        --brand: #0ea5e9;
+        --brand-hover: #0284c7;
+        --brand-text: #38bdf8;
+        --brand-soft: rgba(14, 165, 233, 0.14);
+        --brand-soft-hover: rgba(14, 165, 233, 0.24);
+        --brand-border: rgba(56, 189, 248, 0.4);
+        --warn-bg: rgba(245, 158, 11, 0.14);
+        --warn-border: rgba(245, 158, 11, 0.45);
+        --warn-text: #fde68a;
+        --dialog-bg: #111827;
+        --dialog-border: #7f1d1d;
+        --dialog-title: #fecaca;
+        --shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+        --scroll-thumb: #64748b;
+        --scroll-track: #0f172a;
+      }
+
       * { box-sizing: border-box; margin: 0; padding: 0; }
 
       .panel {
-        width: 368px;
-        background: rgba(15, 23, 42, 0.96);
+        width: 384px;
+        background: var(--bg-panel);
         backdrop-filter: blur(10px);
-        border: 1px solid #334155;
+        border: 1px solid var(--border);
         border-radius: 12px;
-        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+        box-shadow: var(--shadow);
         overflow: hidden;
       }
 
@@ -263,9 +396,9 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 10px 12px;
-        background: #1e293b;
-        border-bottom: 1px solid #334155;
+        padding: 9px 12px;
+        background: var(--bg-header);
+        border-bottom: 1px solid var(--border);
         cursor: grab;
         user-select: none;
       }
@@ -277,41 +410,51 @@
         gap: 6px;
         font-weight: 700;
         font-size: 13px;
+        color: var(--text);
       }
       .dot {
         width: 8px;
         height: 8px;
         border-radius: 50%;
         background: #10b981;
-        box-shadow: 0 0 8px #10b981;
+        box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
         flex-shrink: 0;
       }
       .dot.dot-stop {
         background: #ef4444;
-        box-shadow: 0 0 8px #ef4444;
+        box-shadow: 0 0 8px rgba(239, 68, 68, 0.8);
       }
       .beta {
         font-size: 10px;
-        color: #38bdf8;
-        background: rgba(56, 189, 248, 0.14);
-        border: 1px solid rgba(56, 189, 248, 0.3);
+        color: var(--brand-text);
+        background: var(--brand-soft);
+        border: 1px solid var(--brand-border);
         padding: 1px 6px;
         border-radius: 999px;
       }
 
-      .win-controls { display: flex; gap: 4px; }
+      .win-controls { display: flex; gap: 3px; }
       .win-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 26px;
+        min-height: 26px;
         background: transparent;
         border: 1px solid transparent;
-        color: #94a3b8;
+        color: var(--text-muted);
         border-radius: 5px;
-        padding: 2px 7px;
+        padding: 2px 6px;
         font-size: 12px;
         cursor: pointer;
       }
       .win-btn:hover {
-        background: #334155;
-        color: #f8fafc;
+        background: var(--bg-control-hover);
+        color: var(--text);
+      }
+      .win-btn:focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 1px;
       }
 
       .body { padding: 12px; }
@@ -326,35 +469,39 @@
       label {
         display: block;
         font-size: 11px;
-        color: #94a3b8;
+        font-weight: 600;
+        color: var(--text-muted);
         margin-bottom: 4px;
       }
 
       select, textarea {
         width: 100%;
-        background: #1e293b;
-        color: #f8fafc;
-        border: 1px solid #334155;
+        background: var(--bg-control);
+        color: var(--text);
+        border: 1px solid var(--border);
         border-radius: 6px;
         padding: 6px 8px;
         font-size: 12px;
         outline: none;
       }
-      select:focus, textarea:focus { border-color: #0ea5e9; }
+      select:focus, textarea:focus {
+        border-color: var(--brand);
+      }
 
       textarea {
-        height: 115px;
+        height: 112px;
         resize: vertical;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         line-height: 1.4;
         margin-bottom: 8px;
+        scrollbar-color: var(--scroll-thumb) var(--scroll-track);
       }
 
       .warn-banner {
         display: none;
-        background: rgba(245, 158, 11, 0.14);
-        border: 1px solid rgba(245, 158, 11, 0.45);
-        color: #fde68a;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-text);
         border-radius: 6px;
         padding: 7px 9px;
         font-size: 11px;
@@ -370,7 +517,7 @@
         align-items: center;
         justify-content: center;
         padding: 16px;
-        background: rgba(2, 6, 23, 0.78);
+        background: rgba(2, 6, 23, 0.72);
         backdrop-filter: blur(4px);
       }
       .safety-overlay.visible { display: flex; }
@@ -379,20 +526,20 @@
         max-height: min(80vh, 620px);
         overflow: auto;
         padding: 22px;
-        background: #111827;
-        border: 1px solid #7f1d1d;
+        background: var(--dialog-bg);
+        border: 1px solid var(--dialog-border);
         border-radius: 12px;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+        box-shadow: var(--shadow);
       }
       .safety-title {
         margin-bottom: 8px;
-        color: #fecaca;
+        color: var(--dialog-title);
         font-size: 17px;
         line-height: 1.3;
       }
       .safety-description {
         margin-bottom: 14px;
-        color: #cbd5e1;
+        color: var(--text-muted);
         font-size: 13px;
         line-height: 1.5;
       }
@@ -405,26 +552,27 @@
       }
       .safety-match {
         padding: 10px 12px;
-        background: #1e293b;
-        border: 1px solid #334155;
+        background: var(--bg-header);
+        border: 1px solid var(--border);
         border-radius: 7px;
       }
       .safety-match-title {
-        color: #f8fafc;
+        color: var(--text);
         font-size: 12px;
         font-weight: 700;
       }
       .safety-match-examples {
         margin-top: 5px;
-        color: #cbd5e1;
+        color: var(--text-muted);
         font-size: 11px;
         line-height: 1.5;
         overflow-wrap: anywhere;
       }
       .safety-acknowledge {
         width: 100%;
+        min-block-size: 34px;
         padding: 9px 12px;
-        color: white;
+        color: #ffffff;
         background: #b91c1c;
         border: 0;
         border-radius: 6px;
@@ -441,7 +589,7 @@
       .progress-bar-bg {
         width: 100%;
         height: 6px;
-        background: #1e293b;
+        background: var(--bg-header);
         border-radius: 999px;
         overflow: hidden;
         margin-bottom: 4px;
@@ -449,48 +597,129 @@
       .progress-bar-fill {
         height: 100%;
         width: 0%;
-        background: linear-gradient(90deg, #0ea5e9, #34d399);
+        background: linear-gradient(90deg, #0ea5e9, #10b981);
         transition: width 0.08s linear;
       }
       .progress-text {
         display: flex;
         justify-content: space-between;
         font-size: 11px;
-        color: #38bdf8;
+        color: var(--brand-text);
       }
 
       .meta {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         font-size: 11px;
-        color: #94a3b8;
+        color: var(--text-muted);
         margin-bottom: 10px;
+        font-variant-numeric: tabular-nums;
       }
-      .meta-limit { color: #fbbf24; font-weight: 600; }
-
-      .actions { display: flex; gap: 8px; }
-      button.btn {
-        flex: 1;
-        padding: 8px 10px;
+      .meta-limit { color: #d97706; font-weight: 700; }
+      .speed-link {
+        background: transparent;
         border: none;
+        color: var(--text-muted);
+        font-size: 11px;
+        font-family: inherit;
+        cursor: pointer;
+        padding: 2px 5px;
+        border-radius: 4px;
+      }
+      .speed-link:hover {
+        background: var(--bg-header);
+        color: var(--brand-text);
+      }
+      .speed-link:focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 1px;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .action-sep {
+        width: 1px;
+        height: 22px;
+        background: var(--border);
+        flex-shrink: 0;
+        margin: 0 1px;
+      }
+      button.btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 1;
+        min-block-size: 34px;
+        padding: 7px 10px;
+        border: 1px solid transparent;
         border-radius: 6px;
         font-weight: 600;
         font-size: 12px;
         cursor: pointer;
         user-select: none;
+        white-space: nowrap;
+        transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease, transform 0.06s ease;
+      }
+      button.btn:focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+      }
+      button.btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      button.btn:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+      .btn-clear {
+        flex: 0 0 auto;
+        background: transparent;
+        color: var(--text-muted);
+        border-color: var(--border);
+      }
+      .btn-clear:hover:not(:disabled) {
+        background: var(--bg-header);
+        color: var(--text);
+        border-color: var(--border-strong);
       }
       .btn-grab {
-        background: #1e293b;
-        color: #f8fafc;
-        border: 1px solid #334155;
+        flex: 0 0 auto;
+        background: var(--bg-header);
+        color: var(--text);
+        border-color: var(--border);
       }
-      .btn-grab:hover { background: #273549; }
+      .btn-grab:hover:not(:disabled) {
+        background: var(--bg-control-hover);
+        border-color: var(--border-strong);
+      }
+      .btn-enter {
+        flex: 0 0 auto;
+        min-width: 72px;
+        background: var(--brand-soft);
+        color: var(--brand-text);
+        border-color: var(--brand-border);
+      }
+      .btn-enter:hover:not(:disabled) {
+        background: var(--brand-soft-hover);
+        border-color: var(--brand);
+      }
+      .btn-enter.btn-enter-sent {
+        background: rgba(16, 185, 129, 0.18);
+        color: #10b981;
+        border-color: #10b981;
+      }
       .btn-type {
-        background: #0ea5e9;
+        flex: 1;
+        background: var(--brand);
         color: #ffffff;
       }
-      .btn-type:hover { background: #0284c7; }
+      .btn-type:hover:not(:disabled) { background: var(--brand-hover); }
       .btn-stop {
+        flex: 1;
         background: #ef4444;
         color: #ffffff;
         display: none;
@@ -501,24 +730,24 @@
         display: none;
         align-items: center;
         gap: 8px;
-        background: #0f172a;
-        border: 1px solid #38bdf8;
-        color: #f8fafc;
+        background: var(--bg-panel);
+        border: 1px solid var(--brand);
+        color: var(--text);
         padding: 8px 14px;
         border-radius: 999px;
         font-weight: 600;
         font-size: 12px;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+        box-shadow: var(--shadow);
         cursor: pointer;
         user-select: none;
       }
-      .pill:hover { background: #1e293b; }
+      .pill:hover { background: var(--bg-header); }
       .pill.pill-busy {
-        background: #7f1d1d;
+        background: #991b1b;
         border-color: #ef4444;
         color: #ffffff;
       }
-      .pill.pill-busy:hover { background: #991b1b; }
+      .pill.pill-busy:hover { background: #7f1d1d; }
 
       .quick-hud {
         display: none;
@@ -528,14 +757,14 @@
         z-index: 2147483647;
         align-items: center;
         gap: 10px;
-        background: rgba(15, 23, 42, 0.96);
-        color: #f8fafc;
+        background: var(--bg-panel);
+        color: var(--text);
         padding: 9px 12px;
         border-radius: 9px;
         font-size: 12px;
         font-weight: 600;
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
-        border: 1px solid #38bdf8;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--brand);
         user-select: none;
       }
       .hud-stop-btn {
@@ -552,17 +781,18 @@
     </style>
 
     <div class="panel" id="panelBox">
-      <div class="header" id="dragHandle" title="Drag to move">
+      <div class="header" id="dragHandle" title="Drag to move · Double-click to reset position">
         <div class="title-group">
           <span class="dot"></span>
           <span>CopyType Bastion</span>
-          <span class="beta">beta.3</span>
+          <span class="beta">beta.4</span>
         </div>
         <div class="win-controls">
-          <button class="win-btn" id="btnHelp" title="Help &amp; Security Assessment">?</button>
-          <button class="win-btn" id="btnSettings" title="Settings">⚙</button>
-          <button class="win-btn" id="btnMinimize" title="Minimize to corner pill">–</button>
-          <button class="win-btn" id="btnClose" title="Hide (Click toolbar icon to reopen)">×</button>
+          <button class="win-btn" id="btnTheme" type="button" title="Toggle light/dark theme" aria-label="Toggle light or dark theme">☀</button>
+          <button class="win-btn" id="btnHelp" type="button" title="Help &amp; Security Assessment" aria-label="Open Help and Security Assessment">?</button>
+          <button class="win-btn" id="btnSettings" type="button" title="Settings" aria-label="Open Settings">⚙</button>
+          <button class="win-btn" id="btnMinimize" type="button" title="Minimize to draggable pill" aria-label="Minimize panel">–</button>
+          <button class="win-btn" id="btnClose" type="button" title="Hide (Click toolbar icon to reopen)" aria-label="Hide panel">×</button>
         </div>
       </div>
 
@@ -592,8 +822,8 @@
           </div>
         </div>
 
-        <label for="previewText">Clipboard Preview (Editable · Max 20,000 chars)</label>
-        <textarea id="previewText" maxlength="20000" placeholder="Click 'Grab Clipboard' or type here..."></textarea>
+        <label for="previewText">Clipboard Preview (Editable · Ctrl+Enter to Type)</label>
+        <textarea id="previewText" maxlength="20000" placeholder="Click 'Grab' or paste/edit text here..."></textarea>
 
         <div class="warn-banner" id="warnBanner" role="alert"></div>
 
@@ -609,25 +839,28 @@
 
         <div class="meta">
           <span id="charCount">0 / 20,000 chars · 0 lines</span>
-          <span id="speedBadge">Speed: 25ms</span>
+          <button class="speed-link" id="speedBadge" type="button" title="Adjust typing speed in Settings">Speed: 25ms ⚙</button>
         </div>
 
-        <div class="actions">
-          <button class="btn btn-grab" id="btnGrab">Grab Clipboard</button>
-          <button class="btn btn-type" id="btnType">Copy-Type to VM</button>
-          <button class="btn btn-stop" id="btnStop" title="Stop immediately (or press Esc)">Stop (Esc)</button>
+        <div class="actions" role="group" aria-label="Clipboard and VM typing actions">
+          <button class="btn btn-clear" id="btnClear" type="button" title="Clear preview text">Clear</button>
+          <button class="btn btn-grab" id="btnGrab" type="button" title="Grab latest text from local clipboard">Grab</button>
+          <span class="action-sep" aria-hidden="true"></span>
+          <button class="btn btn-enter" id="btnEnter" type="button" title="Send Enter (CR/LF) to Linux or Windows VM · Shift+Click for Shift+Enter">↵ Enter</button>
+          <button class="btn btn-type" id="btnType" type="button" title="Type preview text into active VM window (Ctrl+Enter)">Copy-Type</button>
+          <button class="btn btn-stop" id="btnStop" type="button" title="Stop immediately (or press Esc)">■ Stop (Esc)</button>
         </div>
       </div>
     </div>
 
-    <div class="pill" id="miniPill" title="Restore CopyType Bastion">
+    <div class="pill" id="miniPill" title="Click to restore · Drag to move">
       <span class="dot" id="pillDot"></span>
       <span id="pillLabel">CopyType Bastion</span>
     </div>
 
     <div class="quick-hud" id="quickHud" role="status" aria-live="polite">
       <span id="hudText">CopyType Bastion</span>
-      <button class="hud-stop-btn" id="btnHudStop" title="Stop immediately (or press Esc)">Stop (Esc)</button>
+      <button class="hud-stop-btn" id="btnHudStop" type="button" title="Stop immediately (or press Esc)">Stop (Esc)</button>
     </div>
 
     <div class="safety-overlay" id="safetyOverlay">
@@ -635,7 +868,7 @@
         <h2 class="safety-title" id="safetyTitle">Typing blocked</h2>
         <p class="safety-description" id="safetyDescription"></p>
         <ul class="safety-matches" id="safetyMatches"></ul>
-        <button class="safety-acknowledge" id="safetyAcknowledge">Understood</button>
+        <button class="safety-acknowledge" id="safetyAcknowledge" type="button">Understood</button>
       </section>
     </div>
   `;
@@ -648,6 +881,7 @@
   const hudText = shadow.getElementById("hudText");
   const btnHudStop = shadow.getElementById("btnHudStop");
   const dragHandle = shadow.getElementById("dragHandle");
+  const btnTheme = shadow.getElementById("btnTheme");
   const previewText = shadow.getElementById("previewText");
   const warnBanner = shadow.getElementById("warnBanner");
   const safetyOverlay = shadow.getElementById("safetyOverlay");
@@ -664,12 +898,54 @@
   const progressFill = shadow.getElementById("progressFill");
   const progressLabel = shadow.getElementById("progressLabel");
   const progressPct = shadow.getElementById("progressPct");
+  const btnClear = shadow.getElementById("btnClear");
   const btnGrab = shadow.getElementById("btnGrab");
+  const btnEnter = shadow.getElementById("btnEnter");
   const btnType = shadow.getElementById("btnType");
   const btnStop = shadow.getElementById("btnStop");
 
+  function applyPanelTheme(themePref) {
+    const normalized = themePref === "light" || themePref === "dark" ? themePref : "system";
+    if (normalized === "system") {
+      host.removeAttribute("data-theme");
+    } else {
+      host.setAttribute("data-theme", normalized);
+    }
+
+    const effective = resolveEffectiveTheme(normalized);
+    if (effective === "dark") {
+      btnTheme.textContent = "☀";
+      btnTheme.title = "Switch to light theme";
+      btnTheme.setAttribute("aria-label", "Switch to light theme");
+    } else {
+      btnTheme.textContent = "☾";
+      btnTheme.title = "Switch to dark theme";
+      btnTheme.setAttribute("aria-label", "Switch to dark theme");
+    }
+  }
+
+  try {
+    window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
+      applyPanelTheme(settings.theme);
+    });
+  } catch {
+    // Ignore environments without matchMedia listener
+  }
+
+  function syncActionButtons() {
+    const busy = isBusy();
+    const hasText = previewText.value.length > 0;
+    btnClear.disabled = busy || !hasText;
+    btnGrab.disabled = busy;
+    btnEnter.disabled = busy;
+    btnType.disabled = busy || !hasText;
+    btnType.style.display = busy ? "none" : "inline-flex";
+    btnStop.style.display = busy ? "inline-flex" : "none";
+  }
+
   function syncHostVisibility() {
-    const anyVisible = panelVisible || hudVisible;
+    const overlayOpen = safetyOverlay.classList.contains("visible");
+    const anyVisible = panelVisible || hudVisible || overlayOpen;
     host.style.display = anyVisible ? "block" : "none";
     if (!panelVisible) {
       panelBox.style.display = "none";
@@ -694,7 +970,7 @@
       miniPill.classList.remove("pill-busy");
       pillDot.classList.remove("dot-stop");
       pillLabel.textContent = "CopyType Bastion";
-      miniPill.title = "Restore CopyType Bastion";
+      miniPill.title = "Click to restore · Drag to move";
     }
   }
 
@@ -771,14 +1047,25 @@
     });
   }
 
-  function getSafetyRules() {
+  async function getSafetyRules() {
     if (!safetyRulesPromise) {
-      safetyRulesPromise = api.runtime
-        .sendMessage({ action: "GET_PASTE_RULES" })
-        .then((response) => {
-          if (!response?.ok) throw new Error("Clipboard safety rules could not be loaded");
-          return compileSafetyRules(response);
-        });
+      safetyRulesPromise = (async () => {
+        try {
+          let config = null;
+          const response = await safeSendMessage({ action: "GET_PASTE_RULES" });
+          if (response?.ok) {
+            config = response;
+          } else {
+            const res = await fetch(api.runtime.getURL("rules.json"));
+            if (!res.ok) throw new Error("Clipboard safety rules could not be loaded");
+            config = await res.json();
+          }
+          return compileSafetyRules(config);
+        } catch (err) {
+          safetyRulesPromise = null;
+          throw err;
+        }
+      })();
     }
     return safetyRulesPromise;
   }
@@ -837,33 +1124,82 @@
     syncHostVisibility();
   }
 
+  // --- Dragging (supports both full panel header and minimized corner pill) ---
   let isDragging = false;
+  let didMoveDuringDrag = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
   let dragOffsetX = 0;
   let dragOffsetY = 0;
 
-  dragHandle.addEventListener("mousedown", (e) => {
-    if (e.target.tagName === "BUTTON") return;
+  function beginDrag(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target && e.target.tagName === "BUTTON") return;
     isDragging = true;
+    didMoveDuringDrag = false;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
     const rect = host.getBoundingClientRect();
     dragOffsetX = e.clientX - rect.left;
     dragOffsetY = e.clientY - rect.top;
-    host.style.right = "auto";
+  }
+
+  dragHandle.addEventListener("mousedown", beginDrag);
+  dragHandle.addEventListener("dblclick", (e) => {
+    if (e.target && e.target.tagName === "BUTTON") return;
+    host.style.left = "auto";
     host.style.bottom = "auto";
-    host.style.left = `${rect.left}px`;
-    host.style.top = `${rect.top}px`;
+    host.style.top = "56px";
+    host.style.right = "20px";
+    safeLocalSet({ panelPosition: null });
   });
+
+  miniPill.addEventListener("mousedown", (e) => {
+    if (isBusy()) return;
+    beginDrag(e);
+  });
+
+  function clampHostToViewport() {
+    if (!host.style.left || host.style.left === "auto") return;
+    const width = host.offsetWidth || (panelMinimized ? 160 : 384);
+    const height = host.offsetHeight || (panelMinimized ? 40 : 320);
+    const currentLeft = parseFloat(host.style.left) || 8;
+    const currentTop = parseFloat(host.style.top) || 8;
+    const x = Math.max(8, Math.min(window.innerWidth - width - 8, currentLeft));
+    const y = Math.max(8, Math.min(window.innerHeight - height - 8, currentTop));
+    host.style.left = `${x}px`;
+    host.style.top = `${y}px`;
+  }
 
   window.addEventListener("mousemove", (e) => {
     if (!isDragging) return;
-    const x = Math.max(8, Math.min(window.innerWidth - host.offsetWidth - 8, e.clientX - dragOffsetX));
-    const y = Math.max(8, Math.min(window.innerHeight - host.offsetHeight - 8, e.clientY - dragOffsetY));
+    if (!didMoveDuringDrag && Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) < 4) {
+      return;
+    }
+    didMoveDuringDrag = true;
+    const width = host.offsetWidth || (panelMinimized ? 160 : 384);
+    const height = host.offsetHeight || (panelMinimized ? 40 : 320);
+    const x = Math.max(8, Math.min(window.innerWidth - width - 8, e.clientX - dragOffsetX));
+    const y = Math.max(8, Math.min(window.innerHeight - height - 8, e.clientY - dragOffsetY));
+    host.style.right = "auto";
+    host.style.bottom = "auto";
     host.style.left = `${x}px`;
     host.style.top = `${y}px`;
   });
 
   window.addEventListener("mouseup", () => {
+    if (isDragging && didMoveDuringDrag && host.style.left && host.style.left !== "auto") {
+      safeLocalSet({
+        panelPosition: {
+          left: parseFloat(host.style.left) || 20,
+          top: parseFloat(host.style.top) || 56
+        }
+      });
+    }
     isDragging = false;
   });
+
+  window.addEventListener("resize", clampHostToViewport);
 
   function updateStats() {
     if (previewText.value.length > MAX_CHARS) {
@@ -877,6 +1213,7 @@
     const lines = val ? val.split(/\r?\n/).length : 0;
     charCount.textContent = `${val.length.toLocaleString()} / ${MAX_CHARS.toLocaleString()} chars · ${lines} line${lines === 1 ? "" : "s"}`;
     charCount.classList.toggle("meta-limit", val.length >= MAX_CHARS);
+    syncActionButtons();
   }
 
   async function grabClipboard() {
@@ -894,7 +1231,9 @@
         showWarning("");
       }
       updateStats();
-      await blockIfUnsafe(text);
+      if (previewText.value) {
+        await blockIfUnsafe(previewText.value);
+      }
     } catch {
       // Clipboard read requires recent user gesture or page focus
     }
@@ -905,11 +1244,13 @@
     panelMinimized = false;
     syncPillState();
     syncHostVisibility();
+    clampHostToViewport();
     if (shouldGrab) grabClipboard();
   }
 
   function hidePanel() {
     panelVisible = false;
+    safetyOverlay.classList.remove("visible");
     syncHostVisibility();
   }
 
@@ -917,6 +1258,7 @@
     panelMinimized = true;
     syncPillState();
     syncHostVisibility();
+    clampHostToViewport();
   }
 
   function updateProgress(current, total) {
@@ -939,8 +1281,7 @@
     isCountingDown = false;
     isTyping = false;
 
-    btnStop.style.display = "none";
-    btnType.style.display = "block";
+    syncActionButtons();
     syncPillState();
 
     if (wasBusy) {
@@ -958,10 +1299,17 @@
     }
   }
 
-  // Physical Escape key acts as an instant emergency kill switch (ignores synthetic !isTrusted keys)
+  // Physical Escape key acts as an instant emergency kill switch or closes safety dialog
   window.addEventListener(
     "keydown",
     (e) => {
+      if (e.isTrusted && e.key === "Escape" && safetyOverlay.classList.contains("visible")) {
+        e.preventDefault();
+        e.stopPropagation();
+        safetyOverlay.classList.remove("visible");
+        syncHostVisibility();
+        return;
+      }
       if (isBusy() && e.isTrusted && e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -1006,8 +1354,7 @@
     const layoutId = activeOptions.keyboardLayout || "us-intl";
     const newline = activeOptions.newlineMode || "linux-lf";
 
-    btnType.style.display = "none";
-    btnStop.style.display = "block";
+    syncActionButtons();
     progressWrap.style.display = "block";
     syncPillState();
     if (useQuickHud || !panelVisible || panelMinimized) {
@@ -1017,11 +1364,12 @@
     safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: true });
 
     try {
+      // Bracketed paste wrapper (uses dead-key-safe helper so '~' works on US-Intl, NL, and Nordic)
       if (!signal.aborted && newline === "linux-bracketed" && normalized.includes("\n")) {
         await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs, signal);
         for (const seqChar of "[200~") {
           if (signal.aborted) break;
-          await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs, signal);
+          await typeResolvedChar(target, seqChar, layoutId, delayMs, signal);
         }
       }
 
@@ -1038,12 +1386,7 @@
           }
           frameDeadline = performance.now() + 16;
         } else {
-          const spec = window.BastionKeymap.resolveKey(ch, layoutId);
-          await typeSingleKey(target, spec, delayMs, signal);
-          if (!signal.aborted && spec.needsDeadKeySpace) {
-            await typeSingleKey(target, { key: " ", code: "Space", keyCode: 32 }, delayMs, signal);
-          }
-
+          await typeResolvedChar(target, ch, layoutId, delayMs, signal);
           if (signal.aborted) break;
 
           if (delayMs > 0) {
@@ -1065,15 +1408,14 @@
         await typeSingleKey(target, { key: "Escape", code: "Escape", keyCode: 27 }, delayMs, signal);
         for (const seqChar of "[201~") {
           if (signal.aborted) break;
-          await typeSingleKey(target, window.BastionKeymap.resolveKey(seqChar, layoutId), delayMs, signal);
+          await typeResolvedChar(target, seqChar, layoutId, delayMs, signal);
         }
       }
 
       if (!signal.aborted) {
         isTyping = false;
         activeAbortController = null;
-        btnStop.style.display = "none";
-        btnType.style.display = "block";
+        syncActionButtons();
         syncPillState();
         progressLabel.textContent = "Done";
         if (hudVisible) {
@@ -1096,7 +1438,10 @@
       stopTyping("Stopped");
       return;
     }
-    if (incomingSettings) settings = { ...settings, ...incomingSettings };
+    if (incomingSettings) {
+      settings = { ...settings, ...incomingSettings };
+      applyPanelTheme(settings.theme);
+    }
 
     let text = "";
     try {
@@ -1131,6 +1476,7 @@
     const controller = new AbortController();
     activeAbortController = controller;
     isCountingDown = true;
+    syncActionButtons();
     syncPillState();
     safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: true });
 
@@ -1139,6 +1485,7 @@
 
     if (!ready || controller.signal.aborted) {
       activeAbortController = null;
+      syncActionButtons();
       syncPillState();
       safeSendMessage({ action: "TYPING_STATE_CHANGED", busy: false });
       return;
@@ -1175,14 +1522,66 @@
     updateStats();
   });
 
+  previewText.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      if (previewText.value && !isBusy()) {
+        startTyping(previewText.value, settings, false);
+      }
+    }
+  });
+
+  btnClear.addEventListener("click", () => {
+    previewText.value = "";
+    showWarning("");
+    safetyOverlay.classList.remove("visible");
+    updateStats();
+    syncHostVisibility();
+  });
+
+  async function sendEnterToVm(shiftKey = false) {
+    if (isBusy()) return;
+    const target = getTargetElement();
+    if (target && typeof target.focus === "function") target.focus();
+
+    const holdMs = Math.max(15, Number(settings.typingDelayMs ?? 25));
+    await typeSingleKey(
+      target,
+      { key: "Enter", code: "Enter", keyCode: 13, shift: Boolean(shiftKey) },
+      holdMs,
+      null
+    );
+
+    if (enterFeedbackTimer) clearTimeout(enterFeedbackTimer);
+    btnEnter.classList.add("btn-enter-sent");
+    btnEnter.textContent = "✓ Enter";
+    enterFeedbackTimer = setTimeout(() => {
+      btnEnter.classList.remove("btn-enter-sent");
+      btnEnter.textContent = "↵ Enter";
+      enterFeedbackTimer = null;
+    }, 350);
+  }
+
+  btnEnter.addEventListener("mousedown", (e) => {
+    // Keep cursor focus inside the remote Bastion session when clicking Enter
+    e.preventDefault();
+  });
+
+  btnEnter.addEventListener("click", (e) => {
+    sendEnterToVm(e.shiftKey);
+  });
+
   btnGrab.addEventListener("click", grabClipboard);
+
   safetyAcknowledge.addEventListener("click", () => {
     safetyOverlay.classList.remove("visible");
+    syncHostVisibility();
   });
   safetyDialog.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
       safetyOverlay.classList.remove("visible");
+      syncHostVisibility();
     }
   });
 
@@ -1195,6 +1594,15 @@
   bindInstantStop(btnStop);
   bindInstantStop(btnHudStop);
 
+  btnTheme.addEventListener("click", () => {
+    const rendered = resolveEffectiveTheme(settings.theme);
+    const target = rendered === "dark" ? "light" : "dark";
+    const nextTheme = target === getSystemScheme() ? "system" : target;
+    settings.theme = nextTheme;
+    applyPanelTheme(nextTheme);
+    safeStorageSet({ theme: nextTheme });
+  });
+
   shadow.getElementById("btnMinimize").addEventListener("click", minimizePanel);
 
   miniPill.addEventListener("pointerdown", (e) => {
@@ -1205,6 +1613,10 @@
     }
   });
   miniPill.addEventListener("click", () => {
+    if (didMoveDuringDrag) {
+      didMoveDuringDrag = false;
+      return;
+    }
     if (isBusy()) {
       stopTyping("Stopped");
       return;
@@ -1213,22 +1625,27 @@
   });
 
   shadow.getElementById("btnClose").addEventListener("click", hidePanel);
+  speedBadge.addEventListener("click", () => {
+    openExtensionPage("OPEN_SETTINGS", "options.html");
+  });
   shadow.getElementById("btnSettings").addEventListener("click", () => {
-    safeSendMessage({ action: "OPEN_SETTINGS" });
+    openExtensionPage("OPEN_SETTINGS", "options.html");
   });
   shadow.getElementById("btnHelp").addEventListener("click", () => {
-    safeSendMessage({ action: "OPEN_HELP" });
+    openExtensionPage("OPEN_HELP", "help.html");
   });
 
   if (isContextValid()) {
     try {
-      api.storage.onChanged.addListener((changes) => {
+      api.storage.onChanged.addListener((changes, area) => {
+        if (area && area !== "sync") return;
         for (const [key, { newValue }] of Object.entries(changes)) {
           settings[key] = newValue;
         }
         newlineMode.value = settings.newlineMode;
         keyboardLayout.value = settings.keyboardLayout;
-        speedBadge.textContent = `Speed: ${settings.typingDelayMs}ms`;
+        speedBadge.textContent = `Speed: ${settings.typingDelayMs}ms ⚙`;
+        applyPanelTheme(settings.theme);
       });
 
       api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -1254,7 +1671,10 @@
             sendResponse({ stopped: true });
             return false;
           }
-          if (msg.settings) settings = { ...settings, ...msg.settings };
+          if (msg.settings) {
+            settings = { ...settings, ...msg.settings };
+            applyPanelTheme(settings.theme);
+          }
           if (!panelVisible || panelMinimized) {
             hideHud();
             showPanel(true);
@@ -1284,14 +1704,33 @@
       const stored = await api.storage.sync.get(DEFAULT_SETTINGS);
       settings = { ...DEFAULT_SETTINGS, ...stored };
 
+      if (api.storage?.local) {
+        try {
+          const localData = await api.storage.local.get({ panelPosition: null });
+          if (
+            localData?.panelPosition &&
+            typeof localData.panelPosition.left === "number" &&
+            typeof localData.panelPosition.top === "number"
+          ) {
+            host.style.right = "auto";
+            host.style.bottom = "auto";
+            host.style.left = `${localData.panelPosition.left}px`;
+            host.style.top = `${localData.panelPosition.top}px`;
+          }
+        } catch {
+          // Ignore local position restore errors
+        }
+      }
+
       newlineMode.value = settings.newlineMode;
       keyboardLayout.value = settings.keyboardLayout;
-      speedBadge.textContent = `Speed: ${settings.typingDelayMs}ms`;
+      speedBadge.textContent = `Speed: ${settings.typingDelayMs}ms ⚙`;
+      applyPanelTheme(settings.theme);
       updateStats();
 
       await safeSendMessage({ action: "BASTION_READY" });
 
-      if (!settings.quickFire && settings.autoShowPanel) {
+      if (settings.autoShowPanel) {
         showPanel(true);
       }
     } catch {

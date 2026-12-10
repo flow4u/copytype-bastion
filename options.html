@@ -2,37 +2,116 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>CopyType Bastion — Settings</title>
+  <script src="theme.js"></script>
   <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --control-bg: #f8fafc;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --brand: #0284c7;
+      --brand-hover: #0369a1;
+      --brand-text: #0369a1;
+      --brand-soft: rgba(2, 132, 199, 0.1);
+      --brand-border: rgba(2, 132, 199, 0.32);
+      --track-unfilled: #94a3b8;
+      --thumb-bg: #ffffff;
+      --ok: #059669;
+      accent-color: var(--brand);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f172a;
+        --card-bg: #1e293b;
+        --control-bg: #0f172a;
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --brand: #0ea5e9;
+        --brand-hover: #0284c7;
+        --brand-text: #38bdf8;
+        --brand-soft: rgba(56, 189, 248, 0.15);
+        --brand-border: rgba(56, 189, 248, 0.32);
+        --track-unfilled: #64748b;
+        --thumb-bg: #f8fafc;
+        --ok: #34d399;
+      }
+    }
+
+    :root[data-theme="light"],
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    :root[data-theme="dark"],
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --control-bg: #0f172a;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --brand: #0ea5e9;
+      --brand-hover: #0284c7;
+      --brand-text: #38bdf8;
+      --brand-soft: rgba(56, 189, 248, 0.15);
+      --brand-border: rgba(56, 189, 248, 0.32);
+      --track-unfilled: #64748b;
+      --thumb-bg: #f8fafc;
+      --ok: #34d399;
+    }
+
+    * { box-sizing: border-box; }
+
     body {
-      background: #0f172a;
-      color: #f8fafc;
-      font-family: system-ui, -apple-system, sans-serif;
-      max-width: 660px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 680px;
       margin: 40px auto;
-      padding: 0 20px;
+      padding: 0 20px 48px;
       line-height: 1.5;
     }
+
     .header-row {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 10px;
       margin-bottom: 6px;
     }
-    h1 { font-size: 22px; margin: 0; }
+    h1 {
+      font-size: 22px;
+      margin: 0;
+      text-wrap: balance;
+    }
     .beta-pill {
-      background: rgba(56, 189, 248, 0.15);
-      color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 2px 8px;
+      background: var(--brand-soft);
+      color: var(--brand-text);
+      border: 1px solid var(--brand-border);
+      padding: 2px 9px;
       border-radius: 999px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
     }
-    p.sub { color: #94a3b8; font-size: 14px; margin-bottom: 24px; }
+    p.sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 0;
+      margin-bottom: 24px;
+    }
+
     .card {
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
       border-radius: 10px;
       padding: 20px;
       margin-bottom: 18px;
@@ -41,20 +120,55 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
       margin-bottom: 16px;
-      gap: 16px;
+      gap: 12px 16px;
+      transition: opacity 0.15s ease;
     }
     .row:last-child { margin-bottom: 0; }
-    label { font-weight: 600; font-size: 14px; display: block; }
-    .desc { font-size: 12px; color: #94a3b8; }
+    .row-info { flex: 1 1 260px; }
+    .row-disabled { opacity: 0.48; }
+
+    label {
+      font-weight: 600;
+      font-size: 14px;
+      display: block;
+    }
+    .desc {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
     select, input[type="number"] {
-      background: #0f172a;
-      color: #f8fafc;
-      border: 1px solid #334155;
+      min-block-size: 34px;
+      background: var(--control-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 6px;
       padding: 6px 10px;
       font-size: 13px;
     }
+    select:focus-visible, input[type="number"]:focus-visible, button:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--brand);
+    }
+    input:disabled, select:disabled {
+      cursor: not-allowed;
+    }
+
+    .inline-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .range-group {
       display: flex;
       align-items: center;
@@ -67,14 +181,15 @@
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+
     input[type="range"] {
       --slider-track-size: 0.45rem;
       --slider-thumb-size: 1.1rem;
       --slider-track-radius: 999px;
       --slider-thumb-radius: 50%;
-      --slider-track-color: #64748b;
-      --slider-fill-color: #38bdf8;
-      --slider-thumb-color: #f8fafc;
+      --slider-track-color: var(--track-unfilled);
+      --slider-fill-color: var(--brand);
+      --slider-thumb-color: var(--thumb-bg);
       --slider-direction: to right;
       --attr-min: attr(min type(<number>), 0);
       --attr-max: attr(max type(<number>), 100);
@@ -151,37 +266,60 @@
       border-radius: var(--slider-thumb-radius);
       background: var(--slider-thumb-color);
     }
+
     .actions {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .save-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
     button {
-      background: #0ea5e9;
-      color: #fff;
-      border: none;
-      padding: 10px 18px;
+      min-block-size: 36px;
+      background: var(--brand);
+      color: #ffffff;
+      border: 1px solid transparent;
+      padding: 8px 16px;
       border-radius: 6px;
       font-weight: 600;
+      font-size: 13px;
       cursor: pointer;
     }
+    button:hover { background: var(--brand-hover); }
     button.secondary {
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: var(--card-bg);
+      color: var(--text);
+      border-color: var(--border);
     }
-    #status { color: #34d399; font-size: 13px; font-weight: 600; }
+    button.secondary:hover {
+      background: var(--control-bg);
+    }
+    button.compact {
+      min-block-size: 34px;
+      padding: 6px 10px;
+    }
+    #status {
+      color: var(--ok);
+      font-size: 13px;
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
   <div class="header-row">
     <h1>CopyType Bastion Settings</h1>
-    <span class="beta-pill">v0.1.1-beta.3</span>
+    <span class="beta-pill">v0.1.2-beta.4</span>
   </div>
-  <p class="sub">Configure keystroke pacing, keyboard layout mapping, and floating panel / Quick-Fire behavior.</p>
+  <p class="sub">Changes save automatically across Chrome, Edge, and Firefox. Configure theme, keystroke pacing, keyboard mapping, and panel behavior.</p>
 
   <div class="card">
     <div class="row">
-      <div>
+      <div class="row-info">
         <label for="typingDelayMs">Typing Speed (Delay per Character)</label>
         <div class="desc">0ms = turbo (instant), 10–25ms = balanced, 50ms+ = safe for high latency.</div>
       </div>
@@ -192,11 +330,11 @@
     </div>
 
     <div class="row">
-      <div>
+      <div class="row-info">
         <label for="keyboardLayout">Default Keyboard Layout</label>
         <div class="desc">Matches your local keyboard so special symbols and dead keys type accurately.</div>
       </div>
-      <div>
+      <div class="inline-controls">
         <select id="keyboardLayout">
           <option value="us-intl">US International (Default)</option>
           <option value="us">US QWERTY</option>
@@ -207,12 +345,12 @@
           <option value="es">Spanish</option>
           <option value="nordic">Nordic (SE/NO/DK/FI)</option>
         </select>
-        <button id="btnAutoDetect" class="secondary" style="margin-left:6px; padding:6px 10px;">Auto-Detect</button>
+        <button id="btnAutoDetect" type="button" class="secondary compact">Auto-Detect</button>
       </div>
     </div>
 
     <div class="row">
-      <div>
+      <div class="row-info">
         <label for="newlineMode">Default Multi-Line / Shell Mode</label>
         <div class="desc">Choose how line breaks are transmitted to remote terminals or editors.</div>
       </div>
@@ -227,35 +365,47 @@
 
   <div class="card">
     <div class="row">
-      <div>
-        <label for="autoShowPanel">Auto-open preview panel on Bastion pages</label>
-        <div class="desc">Automatically shows the floating preview box when opening a Bastion session (when Quick-Fire is off).</div>
+      <div class="row-info">
+        <label for="themeSelect">Appearance (Theme)</label>
+        <div class="desc">Applies to the Bastion floating panel, Settings, and Help Guide.</div>
       </div>
-      <input type="checkbox" id="autoShowPanel" style="width:18px; height:18px;" />
+      <select id="themeSelect">
+        <option value="system" id="optThemeSystem">System (Auto)</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+
+    <div class="row" id="autoShowRow">
+      <div class="row-info">
+        <label for="autoShowPanel">Auto-open preview panel on Bastion pages</label>
+        <div class="desc">Automatically shows the floating preview box when opening a Bastion session.</div>
+      </div>
+      <input type="checkbox" id="autoShowPanel" />
     </div>
 
     <div class="row">
-      <div>
+      <div class="row-info">
         <label for="quickFire">Quick-Fire Mode (One-Click Toolbar Icon)</label>
         <div class="desc">Clicking the toolbar icon grabs your clipboard (up to 20,000 chars) and types it with a floating Stop (Esc) bar. Oversized clipboards pause for preview.</div>
       </div>
-      <input type="checkbox" id="quickFire" style="width:18px; height:18px;" />
+      <input type="checkbox" id="quickFire" />
     </div>
 
-    <div class="row">
-      <div>
+    <div class="row" id="countdownRow">
+      <div class="row-info">
         <label for="quickFireCountdownSec">Quick-Fire Countdown (Seconds)</label>
         <div class="desc">Brief pause before typing begins so you can click inside the Bastion window.</div>
       </div>
-      <input type="number" id="quickFireCountdownSec" min="0" max="10" style="width:70px;" />
+      <input type="number" id="quickFireCountdownSec" min="0" max="10" style="width:74px;" />
     </div>
   </div>
 
   <div class="actions">
-    <button id="btnOpenHelp" class="secondary">Help &amp; Security Assessment</button>
-    <div>
-      <span id="status" style="margin-right:12px;"></span>
-      <button id="btnSave">Save Settings</button>
+    <button id="btnOpenHelp" type="button" class="secondary">Help &amp; Security Assessment</button>
+    <div class="save-group">
+      <span id="status" role="status" aria-live="polite"></span>
+      <button id="btnSave" type="button">Save Settings</button>
     </div>
   </div>
 

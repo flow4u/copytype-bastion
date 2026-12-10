@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "CopyType Bastion",
-  "version": "0.1.1",
-  "version_name": "0.1.1-beta.3",
+  "version": "0.1.2",
+  "version_name": "0.1.2-beta.4",
   "description": "Because when Copy-Paste is blocked, you Copy-Type. Types clipboard text into Azure Bastion HTML5 RDP & SSH sessions.",
   "icons": {
     "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
@@ -25,10 +26,17 @@
   "background": {
     "service_worker": "background.js"
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["rules.json", "help.html", "options.html"],
+      "matches": ["https://*.bastion.azure.com/*"]
+    }
+  ],
   "action": {
-    "default_title": "CopyType Bastion (v0.1.1-beta.3)",
+    "default_title": "CopyType Bastion (v0.1.2-beta.4)",
     "default_icon": {
       "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
     }

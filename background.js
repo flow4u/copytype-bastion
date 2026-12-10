@@ -6,17 +6,24 @@ const DEFAULT_SETTINGS = {
   newlineMode: "linux-lf",
   autoShowPanel: true,
   quickFire: false,
-  quickFireCountdownSec: 2
+  quickFireCountdownSec: 2,
+  theme: "system"
 };
 
 let pasteRulesPromise = null;
 
-function getPasteRules() {
+async function getPasteRules() {
   if (!pasteRulesPromise) {
-    pasteRulesPromise = fetch(api.runtime.getURL("rules.json")).then((response) => {
-      if (!response.ok) throw new Error("Unable to load clipboard safety rules");
-      return response.json();
-    });
+    pasteRulesPromise = (async () => {
+      try {
+        const response = await fetch(api.runtime.getURL("rules.json"));
+        if (!response.ok) throw new Error("Unable to load clipboard safety rules");
+        return await response.json();
+      } catch (err) {
+        pasteRulesPromise = null;
+        throw err;
+      }
+    })();
   }
   return pasteRulesPromise;
 }
@@ -117,9 +124,10 @@ api.runtime.onInstalled.addListener(async () => {
   });
 
   for (const tab of openTabs) {
+    if (!tab.id || !isBastionUrl(tab.url)) continue;
     try {
       await api.scripting.executeScript({
-        target: { tabId: tab.id, allFrames: true },
+        target: { tabId: tab.id },
         func: () => {
           const oldHost = document.getElementById("copytype-bastion-host");
           if (oldHost) oldHost.remove();
@@ -127,12 +135,12 @@ api.runtime.onInstalled.addListener(async () => {
         }
       });
       await api.scripting.executeScript({
-        target: { tabId: tab.id, allFrames: true },
+        target: { tabId: tab.id },
         files: ["keymap.js", "content.js"]
       });
       await updateBadge(tab.id);
     } catch {
-      // Ignore frames that cannot be scripted
+      // Ignore tabs that are still navigating or cannot be scripted
     }
   }
 });

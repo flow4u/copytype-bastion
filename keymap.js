@@ -169,19 +169,64 @@ window.BastionKeymap = (() => {
     "?": { code: "Slash", shift: true }
   };
 
-  async function detectSystemLayout() {
+  function inferLayoutFromLocale() {
+    const langs =
+      Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || ""];
+
+    for (const raw of langs) {
+      const tag = String(raw).toLowerCase();
+      if (!tag) continue;
+      if (tag.startsWith("nl")) return "nl";
+      if (tag.startsWith("de")) return "de";
+      if (tag.startsWith("fr")) return "fr";
+      if (tag.startsWith("es")) return "es";
+      if (tag === "en-gb" || tag === "en-ie" || tag.endsWith("-gb")) return "uk";
+      if (/^(sv|da|nb|nn|no|fi)\b/.test(tag)) return "nordic";
+      if (tag === "en-us") return "us-intl";
+    }
+    return null;
+  }
+
+  async function detectSystemLayoutDetailed() {
     try {
-      if (navigator.keyboard && navigator.keyboard.getLayoutMap) {
+      if (navigator.keyboard && typeof navigator.keyboard.getLayoutMap === "function") {
         const map = await navigator.keyboard.getLayoutMap();
         const keyQ = map.get("KeyQ");
         const keyZ = map.get("KeyZ");
-        if (keyQ === "a") return "fr";
-        if (keyZ === "y") return "de";
+        const semi = map.get("Semicolon");
+        const bracketL = map.get("BracketLeft");
+        const backslash = map.get("Backslash");
+
+        if (keyQ === "a") return { layout: "fr", source: "hardware" };
+        if (keyZ === "y") return { layout: "de", source: "hardware" };
+        if (semi === "ñ") return { layout: "es", source: "hardware" };
+        if (bracketL === "å" || semi === "ø" || semi === "ö") {
+          return { layout: "nordic", source: "hardware" };
+        }
+        if (backslash === "#") return { layout: "uk", source: "hardware" };
+
+        const localeMatch = inferLayoutFromLocale();
+        if (localeMatch === "nl") return { layout: "nl", source: "locale" };
+        if (keyQ === "q" && keyZ === "z") {
+          return { layout: localeMatch || "us-intl", source: "hardware" };
+        }
       }
     } catch {
-      // Silently default to US International if restricted
+      // Fall back to browser locale below
     }
-    return "us-intl";
+
+    const localeFallback = inferLayoutFromLocale();
+    if (localeFallback) {
+      return { layout: localeFallback, source: "locale" };
+    }
+    return { layout: "us-intl", source: "default" };
+  }
+
+  async function detectSystemLayout() {
+    const res = await detectSystemLayoutDetailed();
+    return res.layout;
   }
 
   function resolveKey(char, layoutId = "us-intl") {
@@ -198,10 +243,13 @@ window.BastionKeymap = (() => {
       return { code: `Key${char.toUpperCase()}`, shift: false, key: char, needsDeadKeySpace: false };
     }
     if (/^[A-Z]$/.test(char)) {
-      return { code: `Key${char}`, shift: true, key: char, needsDeadKeySpace: false }; } if (/^[0-9]$/.test(char)) { return { code: `Digit${char}`, shift: false, key: char, needsDeadKeySpace: false };
+      return { code: `Key${char}`, shift: true, key: char, needsDeadKeySpace: false };
+    }
+    if (/^[0-9]$/.test(char)) {
+      return { code: `Digit${char}`, shift: false, key: char, needsDeadKeySpace: false };
     }
     return { code: "", shift: false, key: char, needsDeadKeySpace: false };
   }
 
-  return { LAYOUTS, detectSystemLayout, resolveKey };
+  return { LAYOUTS, detectSystemLayout, detectSystemLayoutDetailed, resolveKey };
 })();
